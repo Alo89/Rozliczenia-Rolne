@@ -183,13 +183,13 @@ function renderPhoto() {
     for (const id of ['camera', 'gallery', 'removePhoto', 'saveEntry']) $(id).disabled = reading;
 }
 
-function openEditor(entry) {
+function openEditor(entry, type = 'other') {
     editing = entry;
     photo = entry?.photo || '';
     recognized = {};
     form.reset();
     field('kind').value = entry?.kind || 'expense';
-    field('type').value = entry?.type || 'other';
+    field('type').value = entry?.type || type;
     field('date').value = entry?.date || localDate();
     for (const name of ['party', 'group', 'note', 'number', 'due']) field(name).value = entry?.[name] || '';
     for (const name of ['gross', 'net', 'tax']) field(name).value = decimal(entry?.[name]);
@@ -301,6 +301,7 @@ setupPeriod('reportPeriod', 'all', renderReport);
 $('search').addEventListener('input', renderRegister);
 $('groupFilter').addEventListener('change', renderRegister);
 $('add').addEventListener('click', () => openEditor(null));
+$('addInvoice').addEventListener('click', () => openEditor(null, 'invoice'));
 $('closeEditor').addEventListener('click', () => editor.close());
 editor.addEventListener('close', () => {
     if (!reading) Native.discardPhoto();

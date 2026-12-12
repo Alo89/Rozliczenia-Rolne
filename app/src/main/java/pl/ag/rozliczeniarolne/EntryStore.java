@@ -44,7 +44,7 @@ final class EntryStore extends SQLiteOpenHelper {
         values.put("id", entry.getString("id"));
         values.put("date", entry.getString("date"));
         values.put("data", entry.toString());
-        getWritableDatabase().insertWithOnConflict("entries", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+        getWritableDatabase().replaceOrThrow("entries", null, values);
     }
 
     void delete(String id) {
