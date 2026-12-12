@@ -92,14 +92,9 @@ function setupPeriod(id, initial, render) {
     root.append($('periodTemplate').content.cloneNode(true));
     const from = root.querySelector('[data-date=from]');
     const to = root.querySelector('[data-date=to]');
-    root.querySelector('[data-period=half]').hidden = initial !== 'half';
     const set = period => {
         const now = new Date();
-        if (period === 'half') {
-            const previous = previousHalfYear(now);
-            from.value = previous.from;
-            to.value = previous.to;
-        } else if (period === 'month') {
+        if (period === 'month') {
             from.value = localDate(new Date(now.getFullYear(), now.getMonth(), 1));
             to.value = localDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
         } else if (period === 'year') {
@@ -119,6 +114,30 @@ function setupPeriod(id, initial, render) {
     to.addEventListener('change', render);
 }
 
+function setupFuelPeriods() {
+    const root = $('reportPeriod');
+    root.prepend($('fuelPeriodsTemplate').content.cloneNode(true));
+    const input = $('fuelSeasonYear');
+    const error = $('fuelSeasonError');
+    const apply = season => {
+        error.hidden = input.checkValidity();
+        if (!error.hidden) return;
+        const { from, to } = fuelPeriod(input.valueAsNumber, season);
+        root.querySelector('[data-date=from]').value = from;
+        root.querySelector('[data-date=to]').value = to;
+        renderReport();
+    };
+    const previous = latestClosedFuelPeriod();
+    input.value = previous.year;
+    for (const button of root.querySelectorAll('[data-fuel-season]')) {
+        button.addEventListener('click', () => apply(button.dataset.fuelSeason));
+    }
+    input.addEventListener('input', () => { error.hidden = true; });
+    const dates = fuelPeriod(previous.year, previous.season);
+    root.querySelector('[data-date=from]').value = dates.from;
+    root.querySelector('[data-date=to]').value = dates.to;
+}
+
 function periodRange(id) {
     const root = $(id);
     const from = root.querySelector('[data-date=from]').value;
@@ -126,12 +145,12 @@ function periodRange(id) {
     return { from, to };
 }
 
-function forPeriod(id) {
+function forPeriod(id, getDate) {
     const root = $(id);
     const { from, to } = periodRange(id);
     const valid = !from || !to || from <= to;
     root.querySelector('.period-error').hidden = valid;
-    return valid ? periodEntries(entries, from, to) : [];
+    return valid ? periodEntries(entries, from, to, getDate) : [];
 }
 
 function totalCard(title, cents, type) {
@@ -211,7 +230,7 @@ function setupCategoryFilters(filter, title, render) {
 }
 
 function reportEntries() {
-    return invoicesForReport(forPeriod('reportPeriod'), categories, reportFilter.selected);
+    return invoicesForReport(forPeriod('reportPeriod', reportDate), categories, reportFilter.selected);
 }
 
 function reportButtons(list) {
@@ -235,7 +254,7 @@ function renderReport() {
             else selected.delete(entry.id);
             reportButtons(list);
         });
-        row.append(checkbox, element('span', [entry.date, entry.number, entry.party,
+        row.append(checkbox, element('span', [reportDate(entry), entry.number, entry.party,
             formatter.format(entry.gross / 100)].filter(Boolean).join(' · ')));
         $('reportList').append(row);
     }
@@ -280,7 +299,7 @@ function openEditor(entry, type = 'other') {
     field('kind').value = entry?.kind || 'expense';
     field('type').value = entry?.type || type;
     field('date').value = entry?.date || localDate();
-    for (const name of ['party', 'note', 'number', 'due']) field(name).value = entry?.[name] || '';
+    for (const name of ['party', 'note', 'number', 'due', 'purchaseDate']) field(name).value = entry?.[name] || '';
     for (const name of ['gross', 'net', 'tax']) field(name).value = decimal(entry?.[name]);
     field('excluded').checked = entry?.excluded || false;
     setEntryCategories(entry);
@@ -355,6 +374,7 @@ form.addEventListener('submit', event => {
     const result = JSON.parse(Native.save(JSON.stringify({
         id: editing?.id || '', kind: value('kind'), type, date: value('date'), gross, net, tax,
         number: invoice ? value('number') : '', due: invoice ? value('due') : '',
+        purchaseDate: invoice ? value('purchaseDate') : '',
         party: value('party'), group: categories.get(categoryKey(group))?.name || group, note: value('note'),
         excluded: field('excluded').checked, photo: invoice ? photo : ''
     })));
@@ -385,18 +405,25 @@ $('toggleAll').addEventListener('click', () => {
     renderReport();
 });
 $('export').addEventListener('click', () => {
-    const rows = reportEntries().filter(entry => selected.has(entry.id)).map(entry => [
-        entry.date, entry.number, entry.party, entry.kind === 'income' ? 'Przychód' : 'Wydatek',
-        categories.get(categoryKey(entry.group))?.name || entry.group, decimal(entry.net), decimal(entry.tax), decimal(entry.gross)
-    ]);
+    const columns = reportColumnLayout(settings.reportColumns).filter(column => column.enabled).map(column => column.key);
+    const rows = reportEntries().filter(entry => selected.has(entry.id)).map(entry => {
+        const values = {
+            ...entry, kind: entry.kind === 'income' ? 'Przychód' : 'Wydatek',
+            group: categories.get(categoryKey(entry.group))?.name || entry.group,
+            net: decimal(entry.net), tax: decimal(entry.tax), gross: decimal(entry.gross)
+        };
+        return columns.map(key => values[key] || '');
+    });
     if (rows.length) {
         const { from, to } = periodRange('reportPeriod');
-        Native.exportReport(JSON.stringify({ rows, from, to }));
+        const headings = columns.map(key => reportColumnLabels[key]);
+        Native.exportReport(JSON.stringify({ rows, columns: headings, from, to }));
     }
 });
 
 setupPeriod('summaryPeriod', 'year', renderSummary);
-setupPeriod('reportPeriod', 'half', renderReport);
+setupPeriod('reportPeriod', 'all', renderReport);
+setupFuelPeriods();
 setupCategoryFilters(reportFilter, 'Kategorie raportu', renderReport);
 setupCategoryFilters(summaryFilter, 'Kategorie podsumowania', renderSummary);
 $('search').addEventListener('input', renderRegister);

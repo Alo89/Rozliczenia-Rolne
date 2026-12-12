@@ -11,7 +11,9 @@ import org.json.JSONException;
 final class InvoiceReport {
     private static final String WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    static void write(OutputStream output, JSONArray rows, String from, String to) throws IOException, JSONException {
+    static void write(OutputStream output, JSONArray columns, JSONArray rows, String from, String to) throws IOException, JSONException {
+        int columnCount = columns.length();
+        if (columnCount == 0) throw new JSONException("Raport nie zawiera kolumn");
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             add(zip, "[Content_Types].xml",
                     "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
@@ -22,24 +24,22 @@ final class InvoiceReport {
                     + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
 
             StringBuilder document = new StringBuilder("<w:document xmlns:w=\"").append(WORD_NS)
-                    .append("\"><w:body>").append(paragraph("Spis faktur do rozliczenia VAT", true))
+                    .append("\"><w:body>").append(paragraph("Spis faktur do zwrotu akcyzy", true))
                     .append(paragraph(periodLabel(from, to), false))
                     .append("<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders>");
             for (String edge : new String[]{"top", "left", "bottom", "right", "insideH", "insideV"}) {
                 document.append("<w:").append(edge).append(" w:val=\"single\" w:sz=\"4\"/>");
             }
             document.append("</w:tblBorders></w:tblPr><w:tblGrid>");
-            for (int width : new int[]{1400, 1700, 2800, 1500, 1600, 1300, 1300, 1400}) {
-                document.append("<w:gridCol w:w=\"").append(width).append("\"/>");
+            for (int column = 0; column < columnCount; column++) {
+                document.append("<w:gridCol w:w=\"").append(15038 / columnCount).append("\"/>");
             }
             document.append("</w:tblGrid>");
-            addRow(document, new String[]{"Data", "Numer faktury", "Kontrahent", "Rodzaj", "Kategoria",
-                    "Netto (PLN)", "VAT (PLN)", "Brutto (PLN)"}, true);
+            addRow(document, columns, true);
             for (int index = 0; index < rows.length(); index++) {
                 JSONArray row = rows.getJSONArray(index);
-                String[] cells = new String[8];
-                for (int column = 0; column < cells.length; column++) cells[column] = row.getString(column);
-                addRow(document, cells, false);
+                if (row.length() != columnCount) throw new JSONException("Nieprawidłowa liczba kolumn w wierszu");
+                addRow(document, row, false);
             }
             document.append("</w:tbl><w:sectPr><w:pgSz w:w=\"16838\" w:h=\"11906\" w:orient=\"landscape\"/>")
                     .append("<w:pgMar w:top=\"900\" w:right=\"900\" w:bottom=\"900\" w:left=\"900\" "
@@ -55,10 +55,12 @@ final class InvoiceReport {
         return "Okres rozliczenia: " + (start + " " + end).trim();
     }
 
-    private static void addRow(StringBuilder document, String[] cells, boolean header) {
+    private static void addRow(StringBuilder document, JSONArray cells, boolean header) throws JSONException {
         document.append("<w:tr>");
         if (header) document.append("<w:trPr><w:tblHeader/></w:trPr>");
-        for (String cell : cells) document.append("<w:tc>").append(paragraph(cell, header)).append("</w:tc>");
+        for (int index = 0; index < cells.length(); index++) {
+            document.append("<w:tc>").append(paragraph(cells.getString(index), header)).append("</w:tc>");
+        }
         document.append("</w:tr>");
     }
 

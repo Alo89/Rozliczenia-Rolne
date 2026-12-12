@@ -94,6 +94,8 @@ public final class MainActivity extends Activity {
                 if (!isUuid(id)) return error("Nieprawidłowy identyfikator wpisu.");
                 entry.put("id", id);
                 LocalDate.parse(entry.getString("date"));
+                String purchaseDate = entry.optString("purchaseDate");
+                if (!purchaseDate.isEmpty()) LocalDate.parse(purchaseDate);
                 if (entry.getLong("gross") <= 0) return error("Podaj dodatnią kwotę brutto.");
                 String oldPhoto = store.photoFor(id);
                 String photo = entry.optString("photo");
@@ -277,7 +279,8 @@ public final class MainActivity extends Activity {
             try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
                 if (output == null) throw new IOException();
                 JSONObject report = new JSONObject(rows);
-                InvoiceReport.write(output, report.getJSONArray("rows"), report.optString("from"), report.optString("to"));
+                InvoiceReport.write(output, report.getJSONArray("columns"), report.getJSONArray("rows"),
+                        report.optString("from"), report.optString("to"));
                 notifyWeb("Raport Word został zapisany.");
             } catch (Exception e) {
                 notifyWeb("Nie udało się zapisać raportu.");

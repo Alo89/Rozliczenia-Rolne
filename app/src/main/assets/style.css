@@ -132,3 +132,10 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 [data-filter-summary] { display: block; font-weight: 400; overflow-wrap: anywhere; padding-left: 1em; }
 [data-filter-options] .check { min-height: 36px; overflow-wrap: anywhere; }
 [data-filter-options] input { flex: none; }
+
+.fuel-periods { margin-bottom: 10px; }
+.fuel-periods .period-buttons { margin-bottom: 7px; }
+.report-column { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; align-items: center; gap: 5px; margin-top: 5px; }
+.report-column .check { margin: 0; overflow-wrap: anywhere; }
+.report-column input { flex: none; }
+.report-column button { padding: 0; }

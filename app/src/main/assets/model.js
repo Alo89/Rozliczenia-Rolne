@@ -12,17 +12,48 @@ function localDate(date = new Date()) {
         .map(number => String(number).padStart(2, '0')).join('-');
 }
 
-function previousHalfYear(now = new Date()) {
-    const year = now.getFullYear();
-    const month = now.getMonth() < 6 ? 0 : 6;
-    return {
-        from: localDate(new Date(year, month - 6, 1)),
-        to: localDate(new Date(year, month, 0))
-    };
+function fuelPeriod(year, season) {
+    return season === 'february'
+        ? { from: localDate(new Date(year - 1, 7, 1)), to: localDate(new Date(year, 0, 31)) }
+        : { from: localDate(new Date(year, 1, 1)), to: localDate(new Date(year, 6, 31)) };
 }
 
-function periodEntries(entries, from, to) {
-    return entries.filter(entry => (!from || entry.date >= from) && (!to || entry.date <= to));
+function latestClosedFuelPeriod(now = new Date()) {
+    const month = now.getMonth();
+    return { year: now.getFullYear() - (month === 0 ? 1 : 0), season: month >= 1 && month < 7 ? 'february' : 'august' };
+}
+
+function reportDate(entry) {
+    return entry.purchaseDate || entry.date;
+}
+
+function periodEntries(entries, from, to, getDate = entry => entry.date) {
+    return entries.filter(entry => {
+        const date = getDate(entry);
+        return (!from || date >= from) && (!to || date <= to);
+    });
+}
+
+const reportColumnLabels = {
+    date: 'Data wystawienia', purchaseDate: 'Data zakupu', number: 'Numer faktury', party: 'Kontrahent',
+    kind: 'Rodzaj', group: 'Kategoria', net: 'Netto (PLN)', tax: 'VAT (PLN)', gross: 'Brutto (PLN)',
+    due: 'Termin płatności', note: 'Opis'
+};
+
+function reportColumnLayout(saved) {
+    const known = Object.keys(reportColumnLabels);
+    const layout = Array.isArray(saved) ? saved : [];
+    const result = known.map(key => ({ key, enabled: !['due', 'note'].includes(key) }));
+    if (!layout.length) return result;
+    const valid = [];
+    for (const column of layout) {
+        if (column && known.includes(column.key) && !valid.some(existing => existing.key === column.key)) {
+            valid.push({ key: column.key, enabled: column.enabled === true });
+        }
+    }
+    const normalized = [...valid, ...result.filter(column => !valid.some(existing => existing.key === column.key))
+        .map(column => ({ ...column, enabled: false }))];
+    return normalized.some(column => column.enabled) ? normalized : result;
 }
 
 function categoryKey(name) {
@@ -128,4 +159,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, previousHalfYear };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout };

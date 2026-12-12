@@ -88,12 +88,31 @@ test('renaming preserves exclusions and identifies every matching historical ent
     assert.match(categoryRename(entries, saved, 'paliwo', ' ').error, /Podaj nazwę/);
 });
 
-test('previous calendar half-year handles January, July and the end of a year', () => {
-    const { previousHalfYear } = require('../app/src/main/assets/model');
-    assert.deepEqual(previousHalfYear(new Date(2026, 0, 1)), { from: '2025-07-01', to: '2025-12-31' });
-    assert.deepEqual(previousHalfYear(new Date(2026, 5, 30)), { from: '2025-07-01', to: '2025-12-31' });
-    assert.deepEqual(previousHalfYear(new Date(2026, 6, 1)), { from: '2026-01-01', to: '2026-06-30' });
-    assert.deepEqual(previousHalfYear(new Date(2026, 11, 31)), { from: '2026-01-01', to: '2026-06-30' });
+test('fuel presets use the application year and end in January or July', () => {
+    const { fuelPeriod, latestClosedFuelPeriod } = require('../app/src/main/assets/model');
+    assert.deepEqual(fuelPeriod(2026, 'february'), { from: '2025-08-01', to: '2026-01-31' });
+    assert.deepEqual(fuelPeriod(2026, 'august'), { from: '2026-02-01', to: '2026-07-31' });
+    assert.deepEqual(latestClosedFuelPeriod(new Date(2026, 0, 31)), { year: 2025, season: 'august' });
+    assert.deepEqual(latestClosedFuelPeriod(new Date(2026, 1, 1)), { year: 2026, season: 'february' });
+    assert.deepEqual(latestClosedFuelPeriod(new Date(2026, 6, 31)), { year: 2026, season: 'february' });
+    assert.deepEqual(latestClosedFuelPeriod(new Date(2026, 7, 1)), { year: 2026, season: 'august' });
+});
+
+test('report columns keep saved order and old invoices remain searchable by date', () => {
+    const { reportColumnLayout, reportDate } = require('../app/src/main/assets/model');
+    const chosen = reportColumnLayout([
+        { key:'tax', enabled:true }, { key:'number', enabled:true },
+        { key:'tax', enabled:true }, { key:'unknown', enabled:true }
+    ]);
+    assert.deepEqual(chosen.filter(column => column.enabled).map(column => column.key), ['tax','number']);
+    assert.equal(reportColumnLayout().some(column => column.key === 'purchaseDate' && column.enabled), true);
+    const entries = [
+        { id:'cross-boundary', date:'2026-08-01', purchaseDate:'2026-07-31' },
+        { id:'legacy', date:'2026-02-01' },
+        { id:'outside', date:'2026-08-01' }
+    ];
+    assert.deepEqual(periodEntries(entries, '2026-02-01', '2026-07-31', reportDate).map(entry => entry.id),
+        ['cross-boundary','legacy']);
 });
 
 test('the VAT report respects both chosen categories and category exclusions', () => {

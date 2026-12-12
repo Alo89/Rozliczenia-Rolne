@@ -200,6 +200,51 @@ for (const [id, key, property] of [
     });
 }
 
+function saveReportColumns(layout) {
+    if (!layout.some(column => column.enabled)) {
+        showSettingsStatus('Wybierz przynajmniej jedną kolumnę.', 'reportColumnStatus');
+        return false;
+    }
+    return changeSettings({ reportColumns: layout }, 'reportColumnStatus');
+}
+
+function renderReportColumns() {
+    const layout = reportColumnLayout(settings.reportColumns);
+    const container = $('reportColumns');
+    container.replaceChildren();
+    layout.forEach((column, index) => {
+        const name = reportColumnLabels[column.key];
+        const row = element('div', '', 'report-column');
+        const label = element('label', '', 'check');
+        const control = document.createElement('input');
+        control.type = 'checkbox';
+        control.checked = column.enabled;
+        control.addEventListener('change', () => {
+            if (saveReportColumns(layout.map(item => item.key === column.key ? { ...item, enabled: control.checked } : item))) {
+                column.enabled = control.checked;
+            } else {
+                control.checked = column.enabled;
+            }
+        });
+        label.append(control, document.createTextNode(name));
+        row.append(label);
+        for (const [direction, delta, glyph] of [['w górę', -1, '↑'], ['w dół', 1, '↓']]) {
+            const button = element('button', glyph);
+            button.type = 'button';
+            button.setAttribute('aria-label', 'Przesuń ' + name + ' ' + direction);
+            const next = index + delta;
+            button.disabled = next < 0 || next >= layout.length;
+            button.addEventListener('click', () => {
+                const ordered = [...layout];
+                [ordered[index], ordered[next]] = [ordered[next], ordered[index]];
+                if (saveReportColumns(ordered)) renderReportColumns();
+            });
+            row.append(button);
+        }
+        container.append(row);
+    });
+}
+
 try {
     Object.assign(settings, JSON.parse(Native.getSettings()));
 } catch {
@@ -214,4 +259,5 @@ markTiles();
 window.updateSystemTheme = applyAppearance;
 applyAppearance();
 reportFilter.selected = new Set([settings.reportFuelCategory]);
+renderReportColumns();
 refresh();
