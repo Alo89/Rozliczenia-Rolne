@@ -79,7 +79,6 @@ function renderEntries() {
     $('groupFilter').replaceChildren(new Option('Wszystkie kategorie', ''), ...sorted.map(category =>
         new Option(category.name, categoryKey(category.name))));
     if (categories.has(previous)) $('groupFilter').value = previous;
-    $('groups').replaceChildren(...sorted.map(category => new Option(category.name)));
     renderRegister();
     renderSummary();
     renderReport();
@@ -195,6 +194,21 @@ function renderPhoto() {
     for (const id of ['camera', 'gallery', 'removePhoto', 'saveEntry']) $(id).disabled = reading;
 }
 
+function toggleNewEntryCategory() {
+    const creating = field('category').value === 'new';
+    $('newEntryCategory').hidden = !creating;
+    field('group').required = creating;
+}
+
+function setEntryCategories(entry) {
+    const picker = field('category');
+    picker.replaceChildren(new Option('Bez kategorii', ''), ...sortedCategories().map(category =>
+        new Option(category.name, 'category:' + categoryKey(category.name))), new Option('+ Nowa kategoria', 'new'));
+    const key = categoryKey(entry?.group);
+    picker.value = key ? 'category:' + key : '';
+    toggleNewEntryCategory();
+}
+
 function openEditor(entry, type = 'other') {
     editing = entry;
     photo = entry?.photo || '';
@@ -203,9 +217,10 @@ function openEditor(entry, type = 'other') {
     field('kind').value = entry?.kind || 'expense';
     field('type').value = entry?.type || type;
     field('date').value = entry?.date || localDate();
-    for (const name of ['party', 'group', 'note', 'number', 'due']) field(name).value = entry?.[name] || '';
+    for (const name of ['party', 'note', 'number', 'due']) field(name).value = entry?.[name] || '';
     for (const name of ['gross', 'net', 'tax']) field(name).value = decimal(entry?.[name]);
     field('excluded').checked = entry?.excluded || false;
+    setEntryCategories(entry);
     $('editorTitle').textContent = entry ? 'Edytuj pozycję' : 'Nowa pozycja';
     $('editorError').hidden = true;
     $('ocrStatus').hidden = true;
@@ -261,7 +276,12 @@ form.addEventListener('submit', event => {
     const type = field('type').value;
     const invoice = type === 'invoice';
     const value = name => field(name).value.trim();
-    const group = value('group');
+    const category = field('category').value;
+    const group = category === 'new' ? value('group') : categories.get(category.slice('category:'.length))?.name || '';
+    if (category === 'new' && !group) {
+        showEditorError('Podaj nazwę nowej kategorii.');
+        return;
+    }
     const gross = moneyToCents(value('gross'));
     const net = invoice ? moneyToCents(value('net')) : null;
     const tax = invoice ? moneyToCents(value('tax')) : null;
@@ -330,6 +350,7 @@ $('removePhoto').addEventListener('click', () => {
 });
 field('kind').addEventListener('change', applyParty);
 field('type').addEventListener('change', toggleInvoice);
+field('category').addEventListener('change', toggleNewEntryCategory);
 const navigation = document.querySelectorAll('nav button');
 for (const button of navigation) button.addEventListener('click', () => {
     for (const item of navigation) {

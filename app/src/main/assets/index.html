@@ -22,7 +22,7 @@
     <div class="actions"><button id="addInvoice">+ Dodaj fakturę</button></div>
     <div class="filters">
       <label>Szukaj<input id="search" type="search" placeholder="Kontrahent lub numer faktury"></label>
-      <label>Kategoria<select id="groupFilter"><option value="">Wszystkie kategorie</option></select></label>
+      <label>Kategoria<select id="groupFilter" aria-label="Filtr kategorii"><option value="">Wszystkie kategorie</option></select></label>
     </div>
     <div id="entryList" class="stack"></div>
   </section>
@@ -77,8 +77,8 @@
       <label>VAT (PLN)<input name="tax" inputmode="decimal" maxlength="15"></label>
     </div>
     <label>Kontrahent<input name="party" maxlength="150"></label>
-    <label>Kategoria<input name="group" list="groups" placeholder="Np. Paliwo" maxlength="80"></label>
-    <datalist id="groups"></datalist>
+    <label>Kategoria<select name="category" aria-label="Kategoria wpisu"></select></label>
+    <label id="newEntryCategory" hidden>Nazwa nowej kategorii<input name="group" placeholder="Np. Paliwo" maxlength="80"></label>
     <label>Opis<textarea name="note" rows="2" maxlength="1000"></textarea></label>
     <label class="check"><input name="excluded" type="checkbox"> Pomiń w podsumowaniach</label>
     <p id="editorError" role="alert" hidden></p>
