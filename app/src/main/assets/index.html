@@ -104,7 +104,10 @@
       <div class="actions"><button type="button" id="camera">Zrób zdjęcie</button><button type="button" id="gallery">Z galerii</button></div>
       <div id="photoState" class="actions" hidden><button type="button" id="viewPhoto">Pokaż zdjęcie</button><button type="button" id="removePhoto">Odłącz</button></div>
       <p id="ocrStatus" class="muted" role="status" hidden></p>
-      <label>Numer faktury<input name="number" maxlength="100"></label>
+      <div class="pair">
+        <label>Numer faktury<input name="number" maxlength="100"></label>
+        <label>Ilość (l)<input name="quantity" inputmode="decimal" maxlength="16"></label>
+      </div>
       <div class="pair">
         <label>Data zakupu<input name="purchaseDate" type="date"></label>
         <label>Termin płatności<input name="due" type="date"></label>

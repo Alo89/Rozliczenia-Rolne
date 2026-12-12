@@ -300,6 +300,7 @@ function openEditor(entry, type = 'other') {
     field('type').value = entry?.type || type;
     field('date').value = entry?.date || localDate();
     for (const name of ['party', 'note', 'number', 'due', 'purchaseDate']) field(name).value = entry?.[name] || '';
+    field('quantity').value = formatLiters(entry?.quantityMilli);
     for (const name of ['gross', 'net', 'tax']) field(name).value = decimal(entry?.[name]);
     field('excluded').checked = entry?.excluded || false;
     setEntryCategories(entry);
@@ -367,12 +368,18 @@ form.addEventListener('submit', event => {
     const gross = moneyToCents(value('gross'));
     const net = invoice ? moneyToCents(value('net')) : null;
     const tax = invoice ? moneyToCents(value('tax')) : null;
+    const quantity = invoice ? value('quantity') : '';
+    const quantityMilli = litersToMilliliters(quantity);
+    if (quantity && quantityMilli === null) {
+        showEditorError('Podaj ilość w litrach z dokładnością do trzech miejsc po przecinku.');
+        return;
+    }
     if (!gross || invoice && (!value('number') || (value('net') && net === null) || (value('tax') && tax === null))) {
         showEditorError('Sprawdź dane i kwoty. Kwota brutto musi być większa od zera.');
         return;
     }
     const result = JSON.parse(Native.save(JSON.stringify({
-        id: editing?.id || '', kind: value('kind'), type, date: value('date'), gross, net, tax,
+        id: editing?.id || '', kind: value('kind'), type, date: value('date'), gross, net, tax, quantityMilli,
         number: invoice ? value('number') : '', due: invoice ? value('due') : '',
         purchaseDate: invoice ? value('purchaseDate') : '',
         party: value('party'), group: categories.get(categoryKey(group))?.name || group, note: value('note'),
@@ -405,8 +412,8 @@ $('toggleAll').addEventListener('click', () => {
     renderReport();
 });
 function reportTotalRow(invoices, columns) {
-    const amounts = reportAmountTotals(invoices);
-    const cells = columns.map(key => decimal(amounts.get(key)));
+    const amounts = reportNumericTotals(invoices);
+    const cells = columns.map(key => key === 'quantityMilli' ? formatLiters(amounts.get(key)) : decimal(amounts.get(key)));
     const labelIndex = columns.findIndex(key => key !== 'ordinal' && !amounts.has(key));
     if (labelIndex >= 0) {
         cells[labelIndex] = 'Razem';
@@ -425,6 +432,7 @@ $('export').addEventListener('click', () => {
         const values = {
             ...entry, ordinal: String(index + 1), kind: entry.kind === 'income' ? 'Przychód' : 'Wydatek',
             group: categories.get(categoryKey(entry.group))?.name || entry.group,
+            quantityMilli: formatLiters(entry.quantityMilli),
             net: decimal(entry.net), tax: decimal(entry.tax), gross: decimal(entry.gross)
         };
         return columns.map(key => values[key] || '');

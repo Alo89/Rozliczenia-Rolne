@@ -7,6 +7,20 @@ function moneyToCents(value) {
     return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
+function litersToMilliliters(value) {
+    const normalized = value.trim().replace(/[ \u00a0\u202f]/g, '').replace(',', '.');
+    if (!/^\d{1,9}(?:\.\d{1,3})?$/.test(normalized)) return null;
+    const [whole, fraction = ''] = normalized.split('.');
+    return Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
+}
+
+function formatLiters(milliliters) {
+    if (milliliters == null) return '';
+    const whole = Math.trunc(milliliters / 1000);
+    const fraction = String(milliliters % 1000).padStart(3, '0').replace(/0+$/, '');
+    return fraction ? whole + ',' + fraction : String(whole);
+}
+
 function localDate(date = new Date()) {
     return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
         .map(number => String(number).padStart(2, '0')).join('-');
@@ -37,7 +51,7 @@ function periodEntries(entries, from, to, getDate = entry => entry.date) {
 const reportColumnLabels = {
     ordinal: 'Lp.',
     date: 'Data wystawienia', purchaseDate: 'Data zakupu', number: 'Numer faktury', party: 'Kontrahent',
-    kind: 'Rodzaj', group: 'Kategoria', net: 'Netto (PLN)', tax: 'VAT (PLN)', gross: 'Brutto (PLN)',
+    kind: 'Rodzaj', group: 'Kategoria', quantityMilli: 'Ilość (l)', net: 'Netto (PLN)', tax: 'VAT (PLN)', gross: 'Brutto (PLN)',
     due: 'Termin płatności', note: 'Opis'
 };
 
@@ -53,13 +67,17 @@ function reportColumnLayout(saved) {
         }
     }
     if (!valid.some(column => column.key === 'ordinal')) valid.unshift({ key: 'ordinal', enabled: true });
+    if (!valid.some(column => column.key === 'quantityMilli')) {
+        const firstAmount = valid.findIndex(column => ['net', 'tax', 'gross'].includes(column.key));
+        valid.splice(firstAmount < 0 ? valid.length : firstAmount, 0, { key: 'quantityMilli', enabled: true });
+    }
     const normalized = [...valid, ...result.filter(column => !valid.some(existing => existing.key === column.key))
         .map(column => ({ ...column, enabled: false }))];
     return normalized.some(column => column.enabled) ? normalized : result;
 }
 
-function reportAmountTotals(entries) {
-    const totals = new Map([['net', null], ['tax', null], ['gross', null]]);
+function reportNumericTotals(entries) {
+    const totals = new Map([['net', null], ['tax', null], ['gross', null], ['quantityMilli', null]]);
     for (const entry of entries) {
         for (const [key, total] of totals) {
             if (Number.isSafeInteger(entry[key])) totals.set(key, (total ?? 0) + entry[key]);
@@ -171,4 +189,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportAmountTotals };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters };

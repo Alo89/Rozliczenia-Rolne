@@ -104,9 +104,9 @@ test('report columns keep saved order and old invoices remain searchable by date
         { key:'tax', enabled:true }, { key:'number', enabled:true },
         { key:'tax', enabled:true }, { key:'unknown', enabled:true }
     ]);
-    assert.deepEqual(chosen.filter(column => column.enabled).map(column => column.key), ['ordinal','tax','number']);
+    assert.deepEqual(chosen.filter(column => column.enabled).map(column => column.key), ['ordinal','quantityMilli','tax','number']);
     assert.deepEqual(reportColumnLayout()[0], { key: 'ordinal', enabled: true });
-    assert.deepEqual(reportColumnLayout([{ key: 'tax', enabled: true }, { key: 'ordinal', enabled: false }]).slice(0, 2),
+    assert.deepEqual(reportColumnLayout([{ key: 'tax', enabled: true }, { key: 'ordinal', enabled: false }]).slice(1, 3),
         [{ key: 'tax', enabled: true }, { key: 'ordinal', enabled: false }]);
     assert.equal(reportColumnLayout().some(column => column.key === 'purchaseDate' && column.enabled), true);
     const entries = [
@@ -138,8 +138,25 @@ test('the VAT report respects both chosen categories and category exclusions', (
 });
 
 test('report sums integer grosze and preserves missing amounts', () => {
-    const { reportAmountTotals } = require('../app/src/main/assets/model');
+    const { reportNumericTotals } = require('../app/src/main/assets/model');
     const entries = [{ net: 111, tax: null, gross: 123 }, { net: 203, gross: 205 }, { net: 0, gross: 1 }];
-    assert.deepEqual([...reportAmountTotals(entries)], [['net', 314], ['tax', null], ['gross', 329]]);
-    assert.equal(reportAmountTotals([{ tax: 0 }]).get('tax'), 0);
+    assert.deepEqual([...reportNumericTotals(entries)], [['net', 314], ['tax', null], ['gross', 329], ['quantityMilli', null]]);
+    assert.equal(reportNumericTotals([{ tax: 0 }]).get('tax'), 0);
+});
+
+test('liters retain three decimal places and sum independently of invoice amounts', () => {
+    const { litersToMilliliters, formatLiters, reportNumericTotals, reportColumnLayout } = require('../app/src/main/assets/model');
+    assert.equal(litersToMilliliters('1 234,567'), 1234567);
+    assert.equal(litersToMilliliters('10.5'), 10500);
+    assert.equal(litersToMilliliters('0'), 0);
+    for (const invalid of ['', '-2', '1,1234', '12 l', '3e4']) assert.equal(litersToMilliliters(invalid), null);
+    assert.equal(formatLiters(null), '');
+    assert.equal(formatLiters(0), '0');
+    assert.equal(formatLiters(1234567), '1234,567');
+    assert.equal(formatLiters(10500), '10,5');
+    const totals = reportNumericTotals([{ quantityMilli: 10500 }, {}, { quantityMilli: 1234 }, { quantityMilli: null }]);
+    assert.equal(formatLiters(totals.get('quantityMilli')), '11,734');
+    assert.equal(reportNumericTotals([{}]).get('quantityMilli'), null);
+    assert.equal(reportColumnLayout([{ key: 'quantityMilli', enabled: false }, { key: 'net', enabled: true }])
+        .find(column => column.key === 'quantityMilli').enabled, false);
 });
