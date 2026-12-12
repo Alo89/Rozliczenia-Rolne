@@ -28,6 +28,11 @@ jobs:
           node --check app/src/main/assets/app.js
           node --check app/src/main/assets/settings.js
           node --test tests/*.test.js
+      - name: Test APK transfer completion
+        run: |
+          classes=$(mktemp -d)
+          javac -d "$classes" app/src/main/java/pl/ag/rozliczeniarolne/UpdateTransfer.java tests/UpdateTransferTest.java
+          java -cp "$classes" pl.ag.rozliczeniarolne.UpdateTransferTest
       - name: Install Android SDK
         run: |
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
