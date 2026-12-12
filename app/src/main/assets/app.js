@@ -1,0 +1,334 @@
+'use strict';
+
+const $ = id => document.getElementById(id);
+const form = $('entryForm');
+const field = name => form.elements.namedItem(name);
+const editor = $('editor');
+const formatter = new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' });
+let entries = [];
+let editing = null;
+let photo = '';
+let reading = false;
+let recognized = {};
+let selected = new Set();
+
+function element(tag, value, classes = '') {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    node.className = classes;
+    return node;
+}
+
+function localDate(date = new Date()) {
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map(number => String(number).padStart(2, '0')).join('-');
+}
+
+function decimal(cents) {
+    return cents == null ? '' : (cents / 100).toFixed(2).replace('.', ',');
+}
+
+function description(entry) {
+    return [entry.date, entry.group, entry.type === 'invoice' ? 'Faktura' : '', entry.excluded ? 'Poza podsumowaniem' : '']
+        .filter(Boolean).join(' · ');
+}
+
+window.notifyUser = message => {
+    $('status').textContent = message;
+    $('status').hidden = !message;
+};
+
+function renderRegister() {
+    const list = $('entryList');
+    list.replaceChildren();
+    const search = $('search').value.trim().toLocaleLowerCase('pl');
+    const group = $('groupFilter').value;
+    for (const entry of entries) {
+        if (group && entry.group !== group) continue;
+        if (![entry.party, entry.number, entry.note].some(value => value.toLocaleLowerCase('pl').includes(search))) continue;
+        const button = element('button', '', 'card entry');
+        const details = element('div', '');
+        details.append(element('strong', entry.party || entry.note || entry.number || 'Pozycja'),
+            element('small', [entry.party && entry.number, description(entry)].filter(Boolean).join(' · ')));
+        const amount = formatter.format((entry.kind === 'income' ? 1 : -1) * entry.gross / 100);
+        button.append(details, element('span', amount, 'amount ' + entry.kind));
+        button.addEventListener('click', () => openEditor(entry));
+        list.append(button);
+    }
+    if (!list.childElementCount) list.append(element('p', 'Brak pozycji.', 'card empty'));
+}
+
+function refresh() {
+    try {
+        const response = JSON.parse(Native.list());
+        if (!Array.isArray(response)) throw new Error(response.error);
+        entries = response;
+        const groups = [...new Set(entries.map(entry => entry.group).filter(Boolean))]
+            .sort((a, b) => a.localeCompare(b, 'pl'));
+        const previous = $('groupFilter').value;
+        $('groupFilter').replaceChildren(new Option('Wszystkie grupy', ''), ...groups.map(group => new Option(group)));
+        if (groups.includes(previous)) $('groupFilter').value = previous;
+        $('groups').replaceChildren(...groups.map(group => new Option(group)));
+        renderRegister();
+        renderSummary();
+        renderReport();
+    } catch (error) {
+        window.notifyUser(error.message || 'Nie udało się odczytać rejestru.');
+    }
+}
+
+function setupPeriod(id, initial, render) {
+    const root = $(id);
+    root.append($('periodTemplate').content.cloneNode(true));
+    const from = root.querySelector('[data-date=from]');
+    const to = root.querySelector('[data-date=to]');
+    const set = period => {
+        const now = new Date();
+        if (period === 'month') {
+            from.value = localDate(new Date(now.getFullYear(), now.getMonth(), 1));
+            to.value = localDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+        } else if (period === 'year') {
+            from.value = now.getFullYear() + '-01-01';
+            to.value = now.getFullYear() + '-12-31';
+        } else {
+            from.value = '';
+            to.value = '';
+        }
+    };
+    set(initial);
+    for (const button of root.querySelectorAll('[data-period]')) button.addEventListener('click', () => {
+        set(button.dataset.period);
+        render();
+    });
+    from.addEventListener('change', render);
+    to.addEventListener('change', render);
+}
+
+function forPeriod(id) {
+    const root = $(id);
+    const from = root.querySelector('[data-date=from]').value;
+    const to = root.querySelector('[data-date=to]').value;
+    const valid = !from || !to || from <= to;
+    root.querySelector('.period-error').hidden = valid;
+    return valid ? periodEntries(entries, from, to) : [];
+}
+
+function totalCard(title, cents, type) {
+    const card = element('div', title, 'card total ' + type);
+    card.append(element('strong', formatter.format(cents / 100)));
+    return card;
+}
+
+function renderSummary() {
+    const total = summarize(forPeriod('summaryPeriod'));
+    $('totals').replaceChildren(totalCard('Przychody', total.income, 'income'),
+        totalCard('Wydatki', total.expense, 'expense'), totalCard('Różnica', total.balance, 'balance'));
+    const groups = $('groupTotals');
+    groups.replaceChildren();
+    for (const [name, amounts] of [...total.groups].sort(([a], [b]) => a.localeCompare(b, 'pl'))) {
+        const row = element('div', '', 'card');
+        const detail = element('div', '', 'group-amounts');
+        detail.append(element('span', 'Przychód ' + formatter.format(amounts.income / 100), 'income'),
+            element('span', 'Wydatek ' + formatter.format(amounts.expense / 100), 'expense'));
+        row.append(element('strong', name), detail);
+        groups.append(row);
+    }
+    if (!groups.childElementCount) groups.append(element('p', 'Brak pozycji w podsumowaniu.', 'card empty'));
+}
+
+function reportEntries() {
+    return forPeriod('reportPeriod').filter(entry => entry.type === 'invoice');
+}
+
+function reportButtons(list) {
+    const allSelected = list.length > 0 && list.every(entry => selected.has(entry.id));
+    $('toggleAll').textContent = allSelected ? 'Odznacz wszystkie' : 'Zaznacz wszystkie';
+    $('toggleAll').disabled = list.length === 0;
+    $('export').disabled = selected.size === 0;
+}
+
+function renderReport() {
+    const list = reportEntries();
+    selected = new Set(list.filter(entry => selected.has(entry.id)).map(entry => entry.id));
+    $('reportList').replaceChildren();
+    for (const entry of list) {
+        const row = element('label', '', 'card check report-row');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = selected.has(entry.id);
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) selected.add(entry.id);
+            else selected.delete(entry.id);
+            reportButtons(list);
+        });
+        row.append(checkbox, element('span', [entry.date, entry.number, entry.party,
+            formatter.format(entry.gross / 100)].filter(Boolean).join(' · ')));
+        $('reportList').append(row);
+    }
+    if (!list.length) $('reportList').append(element('p', 'Brak faktur w wybranym okresie.', 'card empty'));
+    reportButtons(list);
+}
+
+function toggleInvoice() {
+    const active = field('type').value === 'invoice';
+    $('invoiceFields').hidden = !active;
+    $('taxFields').hidden = !active;
+    field('number').required = active;
+    field('due').disabled = !active;
+    renderPhoto();
+}
+
+function renderPhoto() {
+    $('photoState').hidden = !photo;
+    for (const id of ['camera', 'gallery', 'removePhoto', 'saveEntry']) $(id).disabled = reading;
+}
+
+function openEditor(entry) {
+    editing = entry;
+    photo = entry?.photo || '';
+    recognized = {};
+    form.reset();
+    field('kind').value = entry?.kind || 'expense';
+    field('type').value = entry?.type || 'other';
+    field('date').value = entry?.date || localDate();
+    for (const name of ['party', 'group', 'note', 'number', 'due']) field(name).value = entry?.[name] || '';
+    for (const name of ['gross', 'net', 'tax']) field(name).value = decimal(entry?.[name]);
+    field('excluded').checked = entry?.excluded || false;
+    $('editorTitle').textContent = entry ? 'Edytuj pozycję' : 'Nowa pozycja';
+    $('editorError').hidden = true;
+    $('ocrStatus').hidden = true;
+    $('deleteEntry').hidden = !entry;
+    toggleInvoice();
+    editor.showModal();
+}
+
+function requestPhoto(camera) {
+    reading = true;
+    renderPhoto();
+    $('ocrStatus').textContent = 'Odczytywanie zdjęcia…';
+    $('ocrStatus').hidden = false;
+    Native.pickPhoto(camera);
+}
+
+window.photoResult = (id, text, message) => {
+    reading = false;
+    if (!editor.open) {
+        Native.discardPhoto();
+        return;
+    }
+    if (id) {
+        photo = id;
+        recognized = readInvoice(text);
+        for (const name of ['number', 'date', 'due', 'gross', 'net', 'tax']) {
+            if (recognized[name] == null || recognized[name] === '') continue;
+            if (field(name).value && !(name === 'date' && !editing && field(name).value === localDate())) continue;
+            field(name).value = ['gross', 'net', 'tax'].includes(name) ? decimal(recognized[name]) : recognized[name];
+        }
+        applyParty();
+    }
+    $('ocrStatus').textContent = message || (id ? 'Zdjęcie dodano. Sprawdź odczytane dane przed zapisem.' : '');
+    $('ocrStatus').hidden = !$('ocrStatus').textContent;
+    renderPhoto();
+};
+
+function applyParty() {
+    const candidate = field('kind').value === 'income' ? recognized.buyer : recognized.seller;
+    if (candidate && (!field('party').value || [recognized.seller, recognized.buyer].includes(field('party').value))) {
+        field('party').value = candidate.slice(0, 150);
+    }
+}
+
+function showEditorError(message) {
+    $('editorError').textContent = message;
+    $('editorError').hidden = false;
+}
+
+form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (reading) return;
+    const type = field('type').value;
+    const invoice = type === 'invoice';
+    const value = name => field(name).value.trim();
+    const gross = moneyToCents(value('gross'));
+    const net = invoice ? moneyToCents(value('net')) : null;
+    const tax = invoice ? moneyToCents(value('tax')) : null;
+    if (!gross || invoice && (!value('number') || (value('net') && net === null) || (value('tax') && tax === null))) {
+        showEditorError('Sprawdź dane i kwoty. Kwota brutto musi być większa od zera.');
+        return;
+    }
+    const result = JSON.parse(Native.save(JSON.stringify({
+        id: editing?.id || '', kind: value('kind'), type, date: value('date'), gross, net, tax,
+        number: invoice ? value('number') : '', due: invoice ? value('due') : '',
+        party: value('party'), group: value('group'), note: value('note'),
+        excluded: field('excluded').checked, photo: invoice ? photo : ''
+    })));
+    if (result.error) {
+        showEditorError(result.error);
+        return;
+    }
+    editor.close();
+    window.notifyUser('Pozycja zapisana.');
+    refresh();
+});
+
+$('deleteEntry').addEventListener('click', () => {
+    if (!editing || !confirm('Usunąć tę pozycję z rejestru?')) return;
+    const result = JSON.parse(Native.remove(editing.id));
+    if (result.error) {
+        showEditorError(result.error);
+        return;
+    }
+    editor.close();
+    window.notifyUser('Pozycja usunięta.');
+    refresh();
+});
+
+$('toggleAll').addEventListener('click', () => {
+    const list = reportEntries();
+    selected = list.every(entry => selected.has(entry.id)) ? new Set() : new Set(list.map(entry => entry.id));
+    renderReport();
+});
+$('export').addEventListener('click', () => {
+    const rows = reportEntries().filter(entry => selected.has(entry.id)).map(entry => [
+        entry.date, entry.number, entry.party, entry.kind === 'income' ? 'Przychód' : 'Wydatek',
+        entry.group, decimal(entry.net), decimal(entry.tax), decimal(entry.gross)
+    ]);
+    if (rows.length) Native.exportReport(JSON.stringify(rows));
+});
+
+setupPeriod('summaryPeriod', 'year', renderSummary);
+setupPeriod('reportPeriod', 'all', renderReport);
+$('search').addEventListener('input', renderRegister);
+$('groupFilter').addEventListener('change', renderRegister);
+$('add').addEventListener('click', () => openEditor(null));
+$('closeEditor').addEventListener('click', () => editor.close());
+editor.addEventListener('close', () => {
+    if (!reading) Native.discardPhoto();
+});
+$('camera').addEventListener('click', () => requestPhoto(true));
+$('gallery').addEventListener('click', () => requestPhoto(false));
+$('viewPhoto').addEventListener('click', () => Native.viewPhoto(photo));
+$('removePhoto').addEventListener('click', () => {
+    Native.discardPhoto();
+    photo = '';
+    $('ocrStatus').hidden = true;
+    renderPhoto();
+});
+field('kind').addEventListener('change', applyParty);
+field('type').addEventListener('change', toggleInvoice);
+$('settingsButton').addEventListener('click', () => {
+    $('version').textContent = 'Wersja ' + Native.version();
+    $('settings').showModal();
+});
+$('closeSettings').addEventListener('click', () => $('settings').close());
+$('checkUpdate').addEventListener('click', () => Native.checkUpdate());
+const navigation = document.querySelectorAll('nav button');
+for (const button of navigation) button.addEventListener('click', () => {
+    for (const item of navigation) {
+        $(item.dataset.page).hidden = item !== button;
+        if (item === button) item.setAttribute('aria-current', 'page');
+        else item.removeAttribute('aria-current');
+    }
+    window.scrollTo(0, 0);
+});
+refresh();

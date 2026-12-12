@@ -1,0 +1,78 @@
+'use strict';
+
+function moneyToCents(value) {
+    const normalized = value.trim().replace(/[\s\u00a0]/g, '').replace(',', '.');
+    if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(normalized)) return null;
+    const [whole, fraction = ''] = normalized.split('.');
+    return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+
+function periodEntries(entries, from, to) {
+    return entries.filter(entry => (!from || entry.date >= from) && (!to || entry.date <= to));
+}
+
+function summarize(entries) {
+    const totals = { income: 0, expense: 0, balance: 0, groups: new Map() };
+    for (const entry of entries) {
+        if (entry.excluded) continue;
+        const group = entry.group || 'Bez grupy';
+        if (!totals.groups.has(group)) totals.groups.set(group, { income: 0, expense: 0 });
+        totals[entry.kind] += entry.gross;
+        totals.groups.get(group)[entry.kind] += entry.gross;
+    }
+    totals.balance = totals.income - totals.expense;
+    return totals;
+}
+
+function readInvoice(text) {
+    const fields = {};
+    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const invoice = text.match(/\bfaktura(?:\s+VAT)?\s*(?:nr\.?|numer)\s*[:.]?\s*([\w./-]*\d[\w./-]*)/i);
+    if (invoice) fields.number = invoice[1];
+
+    const dateFor = label => {
+        const line = lines.findIndex(line => label.test(line));
+        if (line < 0) return '';
+        const pattern = /\b(?:(20\d\d)[.\/-](\d{1,2})[.\/-](\d{1,2})|(\d{1,2})[.\/-](\d{1,2})[.\/-](20\d\d))\b/;
+        const next = lines[line + 1] || '';
+        const match = lines[line].match(pattern) || (/^\d/.test(next) ? next.match(pattern) : null);
+        const parts = !match ? [] : match[1] ? match.slice(1, 4) : match.slice(4, 7).reverse();
+        if (!parts.length) return '';
+        const result = parts.map(part => part.padStart(2, '0')).join('-');
+        const date = new Date(result + 'T00:00:00Z');
+        return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === result ? result : '';
+    };
+    fields.date = dateFor(/data wystawienia/i);
+    fields.due = dateFor(/termin (płatności|zapłaty)/i);
+
+    for (const [field, label] of [
+        ['gross', /(?:razem brutto|wartość brutto|do zapłaty)\s*:?/i],
+        ['net', /(?:razem netto|wartość netto)\s*:?/i],
+        ['tax', /(?:kwota VAT|razem VAT)\s*:?/i]
+    ]) {
+        for (const line of lines) {
+            const match = line.match(label);
+            if (!match) continue;
+            const candidate = line.slice(match.index + match[0].length).match(/^\s*(\d[\d \u00a0]*[,.]\d{2})(?!\d)/);
+            if (candidate) {
+                const amount = moneyToCents(candidate[1]);
+                if (amount !== null) {
+                    fields[field] = amount;
+                    break;
+                }
+            }
+        }
+    }
+
+    for (const [field, role] of [['seller', 'sprzedawca'], ['buyer', 'nabywca']]) {
+        const label = new RegExp('^' + role + '\\s*:', 'i');
+        const index = lines.findIndex(line => label.test(line));
+        if (index >= 0) {
+            const candidate = lines[index].replace(label, '').trim() || lines[index + 1] || '';
+            if (!/^(nip|adres|nabywca|sprzedawca|odbiorca)\b/i.test(candidate)) fields[field] = candidate;
+        }
+    }
+    return fields;
+}
+
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice };

@@ -1,0 +1,294 @@
+package pl.ag.rozliczeniarolne;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import androidx.core.content.FileProvider;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.time.LocalDate;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class MainActivity extends Activity {
+    private static final String HOME = "file:///android_asset/index.html";
+    private static final String DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    private static final int PICK = 1, CAMERA = 2, REPORT = 3, INSTALL = 4;
+    private static final long IMAGE_LIMIT = 40L * 1024 * 1024;
+    private final ExecutorService files = Executors.newSingleThreadExecutor();
+    private WebView web;
+    private EntryStore store;
+    private Updater updater;
+    private File cameraFile;
+    private volatile String draftPhoto = "";
+    private TextRecognizer recognizer;
+    private String reportRows;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        store = new EntryStore(this);
+        updater = new Updater(this);
+        if (state != null) {
+            String name = state.getString("camera");
+            if (isUuid(name)) cameraFile = new File(new File(getCacheDir(), "camera"), name);
+            reportRows = state.getString("report");
+        }
+        web = new WebView(this);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(false);
+        web.getSettings().setBlockNetworkLoads(true);
+        web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Bridge(), "Native");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !HOME.equals(request.getUrl().toString());
+            }
+        });
+        setContentView(web);
+        web.loadUrl(HOME);
+        if (state == null) updater.check(false);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (cameraFile != null) state.putString("camera", cameraFile.getName());
+        if (reportRows != null && reportRows.length() < 100_000) state.putString("report", reportRows);
+    }
+
+    private final class Bridge {
+        @JavascriptInterface public String list() {
+            try { return store.list().toString(); }
+            catch (Exception e) { return error("Nie udało się odczytać rejestru."); }
+        }
+
+        @JavascriptInterface public String save(String payload) {
+            try {
+                JSONObject entry = new JSONObject(payload);
+                String id = entry.optString("id");
+                if (id.isEmpty()) id = UUID.randomUUID().toString();
+                if (!isUuid(id)) return error("Nieprawidłowy identyfikator wpisu.");
+                entry.put("id", id);
+                LocalDate.parse(entry.getString("date"));
+                if (entry.getLong("gross") <= 0) return error("Podaj dodatnią kwotę brutto.");
+                String oldPhoto = store.photoFor(id);
+                String photo = entry.optString("photo");
+                if (!photo.isEmpty() && !photo.equals(oldPhoto) && !photo.equals(draftPhoto)) {
+                    return error("Zdjęcie jest niedostępne.");
+                }
+                store.save(entry);
+                if (!oldPhoto.equals(photo)) deletePhoto(oldPhoto);
+                discardDraft(photo);
+                return "{}";
+            } catch (Exception e) { return error("Nie udało się zapisać pozycji."); }
+        }
+
+        @JavascriptInterface public String remove(String id) {
+            try {
+                String photo = store.photoFor(id);
+                store.delete(id);
+                deletePhoto(photo);
+                return "{}";
+            } catch (Exception e) { return error("Nie udało się usunąć pozycji."); }
+        }
+
+        @JavascriptInterface public void discardPhoto() { discardDraft(""); }
+
+        @JavascriptInterface public void pickPhoto(boolean camera) {
+            runOnUiThread(() -> {
+                try {
+                    if (camera) {
+                        File dir = new File(getCacheDir(), "camera");
+                        Files.createDirectories(dir.toPath());
+                        cameraFile = new File(dir, UUID.randomUUID().toString());
+                        Uri uri = uriFor(cameraFile);
+                        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        intent.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+                        intent.setClipData(ClipData.newRawUri("Zdjęcie faktury", uri));
+                        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                        startActivityForResult(intent, CAMERA);
+                    } else {
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        intent.setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                        startActivityForResult(intent, PICK);
+                    }
+                } catch (Exception e) { photoResult("", "", "Nie udało się otworzyć aparatu lub galerii."); }
+            });
+        }
+
+        @JavascriptInterface public void viewPhoto(String id) {
+            runOnUiThread(() -> {
+                try {
+                    if (!isUuid(id) || !photoFile(id).isFile()) throw new IOException();
+                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uriFor(photoFile(id)), "image/*")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                } catch (Exception e) { notifyWeb("Nie udało się otworzyć zdjęcia."); }
+            });
+        }
+
+        @JavascriptInterface public void exportReport(String rows) {
+            runOnUiThread(() -> {
+                if (reportRows != null) return;
+                try {
+                    reportRows = rows;
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE).setType(DOCX);
+                    intent.putExtra(Intent.EXTRA_TITLE, "Faktury-" + LocalDate.now() + ".docx");
+                    startActivityForResult(intent, REPORT);
+                } catch (Exception e) {
+                    reportRows = null;
+                    notifyWeb("Nie udało się otworzyć okna zapisu.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void checkUpdate() { runOnUiThread(() -> updater.check(true)); }
+
+        @JavascriptInterface public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+            catch (Exception e) { return ""; }
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri uri = data == null ? null : data.getData();
+        if (request == INSTALL) {
+            updater.resumeInstall();
+        } else if (request == REPORT) {
+            String rows = reportRows;
+            reportRows = null;
+            if (result == RESULT_OK && uri != null && rows != null) writeReport(uri, rows);
+        } else if (request == PICK || request == CAMERA) {
+            File photo = request == CAMERA ? cameraFile : null;
+            if (request == CAMERA) cameraFile = null;
+            if (result == RESULT_OK && (photo != null || uri != null)) {
+                files.execute(() -> readPhoto(photo, uri));
+            } else {
+                if (photo != null) photo.delete();
+                photoResult("", "", "");
+            }
+        }
+    }
+
+    private void readPhoto(File camera, Uri picked) {
+        String id = UUID.randomUUID().toString();
+        File stored = photoFile(id);
+        try {
+            Files.createDirectories(stored.getParentFile().toPath());
+            try (InputStream input = camera == null ? getContentResolver().openInputStream(picked)
+                    : Files.newInputStream(camera.toPath());
+                 OutputStream output = Files.newOutputStream(stored.toPath())) {
+                if (input == null) throw new IOException();
+                byte[] buffer = new byte[16384];
+                long total = 0;
+                for (int read; (read = input.read(buffer)) != -1;) {
+                    total += read;
+                    if (total > IMAGE_LIMIT) throw new IOException();
+                    output.write(buffer, 0, read);
+                }
+            }
+            InputImage image = InputImage.fromFilePath(this, Uri.fromFile(stored));
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) {
+                    stored.delete();
+                    return;
+                }
+                if (recognizer == null) recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                recognizer.process(image)
+                        .addOnSuccessListener(text -> finishPhoto(id, text.getText(), ""))
+                        .addOnFailureListener(e -> finishPhoto(id, "", "Zdjęcie dodano. Uzupełnij dane ręcznie."));
+            });
+        } catch (Exception e) {
+            stored.delete();
+            photoResult("", "", "Nie udało się odczytać zdjęcia. Wybierz inny plik (maks. 40 MB).");
+        } finally {
+            if (camera != null) camera.delete();
+        }
+    }
+
+    private void finishPhoto(String id, String text, String message) {
+        if (isDestroyed() || isFinishing()) {
+            deletePhoto(id);
+            return;
+        }
+        discardDraft("");
+        draftPhoto = id;
+        photoResult(id, text, message);
+    }
+
+    private void writeReport(Uri uri, String rows) {
+        files.execute(() -> {
+            try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
+                if (output == null) throw new IOException();
+                InvoiceReport.write(output, new JSONArray(rows));
+                notifyWeb("Raport Word został zapisany.");
+            } catch (Exception e) {
+                notifyWeb("Nie udało się zapisać raportu.");
+            }
+        });
+    }
+
+    private synchronized void discardDraft(String keep) {
+        String id = draftPhoto;
+        draftPhoto = "";
+        if (!id.equals(keep)) deletePhoto(id);
+    }
+
+    private void deletePhoto(String id) { if (isUuid(id)) photoFile(id).delete(); }
+
+    private File photoFile(String id) { return new File(new File(getFilesDir(), "photos"), id + ".jpg"); }
+
+    private Uri uriFor(File file) {
+        return FileProvider.getUriForFile(this, getPackageName() + ".documents", file);
+    }
+
+    private static boolean isUuid(String value) {
+        return value != null && value.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    }
+
+    private static String error(String message) { return "{\"error\":" + JSONObject.quote(message) + "}"; }
+
+    private void photoResult(String id, String text, String message) {
+        callWeb("photoResult", id, text, message);
+    }
+
+    private void notifyWeb(String message) { callWeb("notifyUser", message); }
+
+    private void callWeb(String function, String... arguments) {
+        JSONArray args = new JSONArray();
+        for (String arg : arguments) args.put(arg);
+        runOnUiThread(() -> {
+            if (!isDestroyed() && !isFinishing()) {
+                web.evaluateJavascript("window." + function + ".apply(null," + args + ")", null);
+            }
+        });
+    }
+
+    @Override protected void onDestroy() {
+        discardDraft("");
+        if (recognizer != null) recognizer.close();
+        files.shutdown();
+        web.destroy();
+        store.close();
+        super.onDestroy();
+    }
+}

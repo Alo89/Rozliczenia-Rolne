@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:">
+<title>Rozliczenia Rolne</title>
+<link rel="stylesheet" href="style.css">
+<script src="model.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">▤</span><h1>Rozliczenia Rolne</h1></div>
+  <button id="settingsButton" class="icon" aria-label="Ustawienia">⚙</button>
+</header>
+<main>
+  <div id="status" role="status" hidden></div>
+  <section id="register" aria-labelledby="registerTitle">
+    <div class="heading"><h2 id="registerTitle">Rejestr</h2><button class="primary" id="add">+ Dodaj pozycję</button></div>
+    <div class="filters">
+      <label>Szukaj<input id="search" type="search" placeholder="Kontrahent lub numer faktury"></label>
+      <label>Grupa<select id="groupFilter"><option value="">Wszystkie grupy</option></select></label>
+    </div>
+    <div id="entryList" class="stack"></div>
+  </section>
+  <section id="summary" aria-labelledby="summaryTitle" hidden>
+    <div class="heading"><h2 id="summaryTitle">Podsumowanie</h2></div>
+    <div id="summaryPeriod" class="panel period"></div>
+    <div id="totals" class="totals"></div>
+    <h3>Według grup</h3>
+    <div id="groupTotals" class="stack"></div>
+  </section>
+  <section id="report" aria-labelledby="reportTitle" hidden>
+    <div class="heading"><h2 id="reportTitle">Raport faktur</h2></div>
+    <div id="reportPeriod" class="panel period"></div>
+    <div class="heading"><button id="toggleAll">Zaznacz wszystkie</button><button id="export" class="primary" disabled>Zapisz Word</button></div>
+    <div id="reportList" class="stack"></div>
+  </section>
+</main>
+<nav aria-label="Ekrany aplikacji">
+  <button data-page="register" aria-current="page">Rejestr</button>
+  <button data-page="summary">Podsumowanie</button>
+  <button data-page="report">Raport</button>
+</nav>
+<template id="periodTemplate">
+  <div class="period-buttons">
+    <button data-period="month">Ten miesiąc</button>
+    <button data-period="year">Ten rok</button>
+    <button data-period="all">Cały okres</button>
+  </div>
+  <div class="pair"><label>Od<input type="date" data-date="from"></label><label>Do<input type="date" data-date="to"></label></div>
+  <p class="period-error" hidden>Data końcowa musi być równa dacie początkowej lub późniejsza.</p>
+</template>
+<dialog id="editor">
+  <form id="entryForm">
+    <div class="heading"><h2 id="editorTitle">Nowa pozycja</h2><button type="button" class="icon" id="closeEditor" aria-label="Zamknij">×</button></div>
+    <div class="pair">
+      <label>Rodzaj<select name="kind"><option value="expense">Wydatek</option><option value="income">Przychód</option></select></label>
+      <label>Dokument<select name="type"><option value="other">Inna pozycja</option><option value="invoice">Faktura</option></select></label>
+    </div>
+    <div id="invoiceFields" hidden>
+      <div class="actions"><button type="button" id="camera">Zrób zdjęcie</button><button type="button" id="gallery">Z galerii</button></div>
+      <div id="photoState" class="actions" hidden><button type="button" id="viewPhoto">Pokaż zdjęcie</button><button type="button" id="removePhoto">Odłącz</button></div>
+      <p id="ocrStatus" class="muted" role="status" hidden></p>
+      <label>Numer faktury<input name="number" maxlength="100"></label>
+      <label>Termin płatności<input name="due" type="date"></label>
+    </div>
+    <div class="pair">
+      <label>Data dokumentu<input name="date" type="date" required></label>
+      <label>Kwota brutto (PLN)<input name="gross" inputmode="decimal" maxlength="15" required></label>
+    </div>
+    <div class="pair" id="taxFields" hidden>
+      <label>Netto (PLN)<input name="net" inputmode="decimal" maxlength="15"></label>
+      <label>VAT (PLN)<input name="tax" inputmode="decimal" maxlength="15"></label>
+    </div>
+    <label>Kontrahent<input name="party" maxlength="150"></label>
+    <label>Grupa<input name="group" list="groups" placeholder="Np. Paliwo" maxlength="80"></label>
+    <datalist id="groups"></datalist>
+    <label>Opis<textarea name="note" rows="2" maxlength="1000"></textarea></label>
+    <label class="check"><input name="excluded" type="checkbox"> Pomiń w podsumowaniach</label>
+    <p id="editorError" role="alert" hidden></p>
+    <div class="heading"><button type="button" id="deleteEntry" class="danger" hidden>Usuń pozycję</button><button id="saveEntry" type="submit" class="primary">Zapisz</button></div>
+  </form>
+</dialog>
+<dialog id="settings">
+  <div class="heading"><h2>Ustawienia</h2><button class="icon" id="closeSettings" aria-label="Zamknij">×</button></div>
+  <p id="version"></p>
+  <button id="checkUpdate" class="primary">Sprawdź aktualizacje</button>
+</dialog>
+</body>
+</html>

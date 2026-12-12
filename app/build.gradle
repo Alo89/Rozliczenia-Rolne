@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'pl.ag.rozliczeniarolne'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'pl.ag.rozliczeniarolne'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    if (System.getenv('SIGN_STORE')) {
+        signingConfigs {
+            release {
+                storeFile file(System.getenv('SIGN_STORE'))
+                storePassword System.getenv('SIGN_STORE_PASSWORD')
+                keyAlias System.getenv('SIGN_ALIAS')
+                keyPassword System.getenv('SIGN_KEY_PASSWORD')
+            }
+        }
+        buildTypes {
+            release { signingConfig signingConfigs.release }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+}
