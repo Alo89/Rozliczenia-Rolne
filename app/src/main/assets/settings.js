@@ -1,7 +1,8 @@
 'use strict';
 
 const defaultSettings = {
-    theme: 'light', palette: 'forest', layout: 'standard', summary: true, report: true, categories: []
+    theme: 'light', palette: 'forest', layout: 'standard', summary: true, report: true, categories: [],
+    reportFuelCategory: 'paliwo', reportFuelName: 'Paliwo'
 };
 
 const themes = [
@@ -118,17 +119,25 @@ $('categoryRenameForm').addEventListener('submit', event => {
         showSettingsStatus(result.error, 'categoryRenameStatus');
         return;
     }
+    const newKey = categoryKey(name);
     const updated = { ...settings, categories: result.categories };
+    if (renamingCategory === settings.reportFuelCategory) {
+        updated.reportFuelCategory = newKey;
+        updated.reportFuelName = name;
+    }
     if (!Native.renameCategory(JSON.stringify({ name, entries: result.entries, settings: updated }))) {
         showSettingsStatus('Nie udało się zmienić nazwy kategorii.', 'categoryRenameStatus');
         return;
     }
     settings = updated;
+    for (const filter of [reportFilter, summaryFilter]) {
+        if (filter.selected?.delete(renamingCategory)) filter.selected.add(newKey);
+    }
     const filterWasActive = $('groupFilter').value === renamingCategory;
     $('categoryRename').close();
     refresh();
     if (filterWasActive) {
-        $('groupFilter').value = categoryKey(name);
+        $('groupFilter').value = newKey;
         renderRegister();
     }
     renderCategories();
@@ -204,4 +213,5 @@ renderTiles('paletteTiles', palettes, 'palette');
 markTiles();
 window.updateSystemTheme = applyAppearance;
 applyAppearance();
+reportFilter.selected = new Set([settings.reportFuelCategory]);
 refresh();

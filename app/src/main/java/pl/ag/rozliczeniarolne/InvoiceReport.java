@@ -11,7 +11,7 @@ import org.json.JSONException;
 final class InvoiceReport {
     private static final String WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    static void write(OutputStream output, JSONArray rows) throws IOException, JSONException {
+    static void write(OutputStream output, JSONArray rows, String from, String to) throws IOException, JSONException {
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             add(zip, "[Content_Types].xml",
                     "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
@@ -22,7 +22,8 @@ final class InvoiceReport {
                     + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
 
             StringBuilder document = new StringBuilder("<w:document xmlns:w=\"").append(WORD_NS)
-                    .append("\"><w:body>").append(paragraph("Rozliczenia Rolne – rejestr faktur", true))
+                    .append("\"><w:body>").append(paragraph("Spis faktur do rozliczenia VAT", true))
+                    .append(paragraph(periodLabel(from, to), false))
                     .append("<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders>");
             for (String edge : new String[]{"top", "left", "bottom", "right", "insideH", "insideV"}) {
                 document.append("<w:").append(edge).append(" w:val=\"single\" w:sz=\"4\"/>");
@@ -45,6 +46,13 @@ final class InvoiceReport {
                             + "w:header=\"400\" w:footer=\"400\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>");
             add(zip, "word/document.xml", document.toString());
         }
+    }
+
+    private static String periodLabel(String from, String to) {
+        if (from.isEmpty() && to.isEmpty()) return "Okres rozliczenia: cały okres";
+        String start = from.isEmpty() ? "" : "od " + from;
+        String end = to.isEmpty() ? "" : "do " + to;
+        return "Okres rozliczenia: " + (start + " " + end).trim();
     }
 
     private static void addRow(StringBuilder document, String[] cells, boolean header) {

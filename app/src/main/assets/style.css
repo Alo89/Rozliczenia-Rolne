@@ -127,3 +127,8 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 @media (min-width: 440px) {
     .palette-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+.category-filters summary { cursor: pointer; font-weight: 650; }
+[data-filter-summary] { display: block; font-weight: 400; overflow-wrap: anywhere; padding-left: 1em; }
+[data-filter-options] .check { min-height: 36px; overflow-wrap: anywhere; }
+[data-filter-options] input { flex: none; }

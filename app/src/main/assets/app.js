@@ -12,17 +12,14 @@ let reading = false;
 let recognized = {};
 let selected = new Set();
 let categories = new Map();
+const reportFilter = { id: 'reportCategoryFilters', excluded: 'excludeReport', selected: null };
+const summaryFilter = { id: 'summaryCategoryFilters', excluded: 'excludeSummary', selected: null };
 
 function element(tag, value, classes = '') {
     const node = document.createElement(tag);
     node.textContent = value;
     node.className = classes;
     return node;
-}
-
-function localDate(date = new Date()) {
-    return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-        .map(number => String(number).padStart(2, '0')).join('-');
 }
 
 function decimal(cents) {
@@ -81,6 +78,8 @@ function renderEntries() {
     if (categories.has(previous)) $('groupFilter').value = previous;
     renderRegister();
     renderSummary();
+    renderCategoryFilters(reportFilter, renderReport);
+    renderCategoryFilters(summaryFilter, renderSummary);
     renderReport();
 }
 
@@ -93,9 +92,14 @@ function setupPeriod(id, initial, render) {
     root.append($('periodTemplate').content.cloneNode(true));
     const from = root.querySelector('[data-date=from]');
     const to = root.querySelector('[data-date=to]');
+    root.querySelector('[data-period=half]').hidden = initial !== 'half';
     const set = period => {
         const now = new Date();
-        if (period === 'month') {
+        if (period === 'half') {
+            const previous = previousHalfYear(now);
+            from.value = previous.from;
+            to.value = previous.to;
+        } else if (period === 'month') {
             from.value = localDate(new Date(now.getFullYear(), now.getMonth(), 1));
             to.value = localDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
         } else if (period === 'year') {
@@ -115,10 +119,16 @@ function setupPeriod(id, initial, render) {
     to.addEventListener('change', render);
 }
 
-function forPeriod(id) {
+function periodRange(id) {
     const root = $(id);
     const from = root.querySelector('[data-date=from]').value;
     const to = root.querySelector('[data-date=to]').value;
+    return { from, to };
+}
+
+function forPeriod(id) {
+    const root = $(id);
+    const { from, to } = periodRange(id);
     const valid = !from || !to || from <= to;
     root.querySelector('.period-error').hidden = valid;
     return valid ? periodEntries(entries, from, to) : [];
@@ -131,7 +141,9 @@ function totalCard(title, cents, type) {
 }
 
 function renderSummary() {
-    const total = summarize(forPeriod('summaryPeriod'), categories);
+    const period = forPeriod('summaryPeriod');
+    const included = summaryFilter.selected;
+    const total = summarize(included === null ? period : period.filter(entry => included.has(categoryKey(entry.group))), categories);
     $('totals').replaceChildren(totalCard('Przychody', total.income, 'income'),
         totalCard('Wydatki', total.expense, 'expense'), totalCard('Różnica', total.balance, 'balance'));
     const groups = $('groupTotals');
@@ -147,8 +159,59 @@ function renderSummary() {
     if (!groups.childElementCount) groups.append(element('p', 'Brak pozycji w podsumowaniu.', 'card empty'));
 }
 
+function categoryChoices(filter) {
+    const choices = new Map(sortedCategories().filter(category => !category[filter.excluded])
+        .map(category => [categoryKey(category.name), category.name]));
+    if (filter === reportFilter && !categories.has(settings.reportFuelCategory)) {
+        choices.set(settings.reportFuelCategory, settings.reportFuelName);
+    }
+    choices.set('', 'Bez kategorii');
+    return choices;
+}
+
+function renderCategoryFilters(filter, render) {
+    const root = $(filter.id);
+    const all = root.querySelector('[data-filter-all]');
+    const summary = root.querySelector('[data-filter-summary]');
+    const options = root.querySelector('[data-filter-options]');
+    const choices = categoryChoices(filter);
+    const updateLabels = () => {
+        all.checked = filter.selected === null;
+        const labels = [...choices].filter(([key]) => filter.selected?.has(key)).map(([, label]) => label);
+        summary.textContent = all.checked ? 'Wszystkie' : labels.join(', ') || 'Brak wyboru';
+    };
+    options.replaceChildren();
+    for (const [key, name] of choices) {
+        const row = element('label', '', 'check');
+        const control = document.createElement('input');
+        control.type = 'checkbox';
+        control.checked = filter.selected === null || filter.selected.has(key);
+        control.addEventListener('change', () => {
+            filter.selected ??= new Set(choices.keys());
+            if (control.checked) filter.selected.add(key);
+            else filter.selected.delete(key);
+            updateLabels();
+            render();
+        });
+        row.append(control, document.createTextNode(name));
+        options.append(row);
+    }
+    updateLabels();
+}
+
+function setupCategoryFilters(filter, title, render) {
+    const root = $(filter.id);
+    root.append($('categoryFiltersTemplate').content.cloneNode(true));
+    root.querySelector('[data-filter-title]').textContent = title;
+    root.querySelector('[data-filter-all]').addEventListener('change', event => {
+        filter.selected = event.target.checked ? null : new Set();
+        renderCategoryFilters(filter, render);
+        render();
+    });
+}
+
 function reportEntries() {
-    return invoicesForReport(forPeriod('reportPeriod'), categories);
+    return invoicesForReport(forPeriod('reportPeriod'), categories, reportFilter.selected);
 }
 
 function reportButtons(list) {
@@ -176,7 +239,7 @@ function renderReport() {
             formatter.format(entry.gross / 100)].filter(Boolean).join(' · ')));
         $('reportList').append(row);
     }
-    if (!list.length) $('reportList').append(element('p', 'Brak faktur w wybranym okresie.', 'card empty'));
+    if (!list.length) $('reportList').append(element('p', 'Brak faktur dla wybranych dat i kategorii.', 'card empty'));
     reportButtons(list);
 }
 
@@ -326,11 +389,16 @@ $('export').addEventListener('click', () => {
         entry.date, entry.number, entry.party, entry.kind === 'income' ? 'Przychód' : 'Wydatek',
         categories.get(categoryKey(entry.group))?.name || entry.group, decimal(entry.net), decimal(entry.tax), decimal(entry.gross)
     ]);
-    if (rows.length) Native.exportReport(JSON.stringify(rows));
+    if (rows.length) {
+        const { from, to } = periodRange('reportPeriod');
+        Native.exportReport(JSON.stringify({ rows, from, to }));
+    }
 });
 
 setupPeriod('summaryPeriod', 'year', renderSummary);
-setupPeriod('reportPeriod', 'all', renderReport);
+setupPeriod('reportPeriod', 'half', renderReport);
+setupCategoryFilters(reportFilter, 'Kategorie raportu', renderReport);
+setupCategoryFilters(summaryFilter, 'Kategorie podsumowania', renderSummary);
 $('search').addEventListener('input', renderRegister);
 $('groupFilter').addEventListener('change', renderRegister);
 $('add').addEventListener('click', () => openEditor(null));

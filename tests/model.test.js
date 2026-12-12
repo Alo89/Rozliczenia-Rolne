@@ -87,3 +87,30 @@ test('renaming preserves exclusions and identifies every matching historical ent
     assert.match(categoryRename(entries, saved, 'paliwo', 'NASIONA').error, /już istnieje/);
     assert.match(categoryRename(entries, saved, 'paliwo', ' ').error, /Podaj nazwę/);
 });
+
+test('previous calendar half-year handles January, July and the end of a year', () => {
+    const { previousHalfYear } = require('../app/src/main/assets/model');
+    assert.deepEqual(previousHalfYear(new Date(2026, 0, 1)), { from: '2025-07-01', to: '2025-12-31' });
+    assert.deepEqual(previousHalfYear(new Date(2026, 5, 30)), { from: '2025-07-01', to: '2025-12-31' });
+    assert.deepEqual(previousHalfYear(new Date(2026, 6, 1)), { from: '2026-01-01', to: '2026-06-30' });
+    assert.deepEqual(previousHalfYear(new Date(2026, 11, 31)), { from: '2026-01-01', to: '2026-06-30' });
+});
+
+test('the VAT report respects both chosen categories and category exclusions', () => {
+    const { categoryCatalog, invoicesForReport } = require('../app/src/main/assets/model');
+    const entries = [
+        { id: 'outside', type: 'invoice', date: '2025-12-31', group: 'Paliwo' },
+        { id: 'first', type: 'invoice', date: '2026-01-01', group: 'PALIWO' },
+        { id: 'last', type: 'invoice', date: '2026-06-30', group: 'Paliwo' },
+        { id: 'seed', type: 'invoice', date: '2026-03-01', group: 'Nasiona' },
+        { id: 'excluded', type: 'invoice', date: '2026-03-01', group: 'Części' },
+        { id: 'manual', type: 'other', date: '2026-03-01', group: 'Paliwo' }
+    ];
+    const catalog = categoryCatalog(entries, [{ name: 'Części', excludeReport: true }]);
+    const period = periodEntries(entries, '2026-01-01', '2026-06-30');
+    const ids = keys => invoicesForReport(period, catalog, keys).map(item => item.id);
+    assert.deepEqual(ids(new Set(['paliwo'])), ['first', 'last']);
+    assert.deepEqual(ids(new Set(['paliwo', 'nasiona', 'części'])), ['first', 'last', 'seed']);
+    assert.deepEqual(ids(null), ['first', 'last', 'seed']);
+    assert.deepEqual(ids(new Set()), []);
+});

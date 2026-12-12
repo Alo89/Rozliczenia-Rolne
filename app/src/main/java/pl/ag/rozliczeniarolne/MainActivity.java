@@ -276,7 +276,8 @@ public final class MainActivity extends Activity {
         files.execute(() -> {
             try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
                 if (output == null) throw new IOException();
-                InvoiceReport.write(output, new JSONArray(rows));
+                JSONObject report = new JSONObject(rows);
+                InvoiceReport.write(output, report.getJSONArray("rows"), report.optString("from"), report.optString("to"));
                 notifyWeb("Raport Word został zapisany.");
             } catch (Exception e) {
                 notifyWeb("Nie udało się zapisać raportu.");

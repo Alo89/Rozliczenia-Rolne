@@ -7,6 +7,20 @@ function moneyToCents(value) {
     return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
+function localDate(date = new Date()) {
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map(number => String(number).padStart(2, '0')).join('-');
+}
+
+function previousHalfYear(now = new Date()) {
+    const year = now.getFullYear();
+    const month = now.getMonth() < 6 ? 0 : 6;
+    return {
+        from: localDate(new Date(year, month - 6, 1)),
+        to: localDate(new Date(year, month, 0))
+    };
+}
+
 function periodEntries(entries, from, to) {
     return entries.filter(entry => (!from || entry.date >= from) && (!to || entry.date <= to));
 }
@@ -41,9 +55,12 @@ function categoryRename(entries, saved, oldKey, name) {
     };
 }
 
-function invoicesForReport(entries, categories) {
-    return entries.filter(entry => entry.type === 'invoice'
-        && !categories.get(categoryKey(entry.group))?.excludeReport);
+function invoicesForReport(entries, categories, included = null) {
+    return entries.filter(entry => {
+        const key = categoryKey(entry.group);
+        return entry.type === 'invoice' && !categories.get(key)?.excludeReport
+            && (included === null || included.has(key));
+    });
 }
 
 function summarize(entries, categories = new Map()) {
@@ -111,4 +128,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, previousHalfYear };
