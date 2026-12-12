@@ -15,6 +15,6 @@ gradle assembleRelease lintRelease
 
 ## Wydania Android
 
-GitHub Actions sprawdza kod i buduje APK wydania. Podpisz APK stałym kluczem wydawniczym Rozliczeń Rolnych. Aby podpisać podczas budowania, ustaw `SIGN_STORE`, `SIGN_STORE_PASSWORD`, `SIGN_ALIAS` i `SIGN_KEY_PASSWORD`. Klucz i hasła przechowuj poza repozytorium.
+GitHub Actions sprawdza kod i buduje APK. Aby opublikować aktualizację, zwiększ `versionName` oraz `versionCode` i wypchnij tag `vX.Y.Z` odpowiadający wersji. Workflow podpisuje APK kluczem z sekretu repozytorium `ROLNE_SIGNING_BUNDLE`, sprawdza zgodność podpisu z pierwszym wydaniem i publikuje plik `Rozliczenia-Rolne-X.Y.Z.apk` w GitHub Releases.
 
-Opublikuj podpisany plik pod nazwą `Rozliczenia-Rolne-X.Y.Z.apk` w stabilnym wydaniu GitHub Releases oznaczonym tagiem `vX.Y.Z`. Wersja w tagu i w APK musi być taka sama. Przy kolejnym wydaniu zwiększ `versionName` oraz `versionCode` i użyj tego samego klucza. Aplikacja sprawdza aktualizacje przy uruchomieniu oraz na żądanie z ustawień.
+Sekret zawiera JSON z polami `keystore_base64`, `password` i `alias` (wartość `rozliczenia-rolne`). Zachowaj kopię klucza i hasła poza repozytorium. Aplikacja sprawdza aktualizacje przy uruchomieniu oraz na żądanie z ustawień.

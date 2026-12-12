@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - '**'
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -44,3 +46,70 @@ jobs:
           name: rozliczenia-rolne-release-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rozliczenia-rolne-release-unsigned
+      - name: Sign and verify APK
+        id: signed
+        env:
+          SIGNING_BUNDLE: ${{ secrets.ROLNE_SIGNING_BUNDLE }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools="$sdk/build-tools/35.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" "build-tools;35.0.0"
+          fi
+          version="${TAG#v}"
+          package_info=$("$tools/aapt" dump badging app-release-unsigned.apk | sed -n '1p')
+          [[ "$package_info" == "package: name='pl.ag.rozliczeniarolne' "* ]]
+          [[ "$package_info" == *"versionName='$version' "* ]]
+          umask 077
+          signing_dir=$(mktemp -d)
+          trap 'rm -rf "$signing_dir"' EXIT
+          python3 - "$signing_dir" <<'PY'
+          import base64
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          folder = Path(sys.argv[1])
+          try:
+              bundle = json.loads(os.environ["SIGNING_BUNDLE"])
+              stored_key = base64.b64decode(bundle["keystore_base64"], validate=True)
+              password = bundle["password"]
+              if not stored_key or not isinstance(password, str) or not password or "\n" in password or "\r" in password or bundle["alias"] != "rozliczenia-rolne":
+                  raise ValueError()
+          except (ValueError, KeyError, TypeError):
+              raise SystemExit("Secret ROLNE_SIGNING_BUNDLE is missing or invalid.") from None
+          (folder / "release.p12").write_bytes(stored_key)
+          (folder / "password").write_text(password + "\n")
+          PY
+          apk="Rozliczenia-Rolne-$version.apk"
+          "$tools/zipalign" -f -P 16 4 app-release-unsigned.apk "$signing_dir/aligned.apk"
+          "$tools/apksigner" sign --ks "$signing_dir/release.p12" --ks-pass "file:$signing_dir/password" \
+            --ks-key-alias rozliczenia-rolne --out "$apk" "$signing_dir/aligned.apk"
+          "$tools/apksigner" verify --print-certs "$apk" | tee /tmp/rolne-apk-certs.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: f4d2f33f036bd8da52f58fed0f1ceb5d467ab87c1e222a1c7b26ad333fa6b845' /tmp/rolne-apk-certs.txt
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          APK: ${{ steps.signed.outputs.apk }}
+        run: |
+          gh release create "$TAG" "$APK" --verify-tag --title "Rozliczenia Rolne ${TAG#v}" --generate-notes --latest
