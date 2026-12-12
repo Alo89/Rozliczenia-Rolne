@@ -31,19 +31,20 @@ function applyAppearance() {
     }
 }
 
-function settingsStatus(message) {
-    $('settingsStatus').textContent = message;
-    $('settingsStatus').hidden = !message;
+function showSettingsStatus(message, id = 'settingsStatus') {
+    const status = $(id);
+    status.textContent = message;
+    status.hidden = !message;
 }
 
-function changeSettings(change) {
+function changeSettings(change, statusId) {
     const updated = { ...settings, ...change };
     if (!Native.saveSettings(JSON.stringify(updated))) {
-        settingsStatus('Nie udało się zapisać ustawień.');
+        showSettingsStatus('Nie udało się zapisać ustawień.', statusId);
         return false;
     }
     settings = updated;
-    settingsStatus('');
+    showSettingsStatus('', statusId);
     return true;
 }
 
@@ -78,7 +79,7 @@ function markTiles() {
 function saveCategory(category) {
     const key = categoryKey(category.name);
     const saved = settings.categories.filter(item => categoryKey(item.name) !== key);
-    if (!changeSettings({ categories: [...saved, category] })) return false;
+    if (!changeSettings({ categories: [...saved, category] }, 'categoryStatus')) return false;
     renderEntries();
     return true;
 }
@@ -97,7 +98,7 @@ function categorySwitch(category, key, label) {
     return wrapper;
 }
 
-function renderCategorySettings() {
+function renderCategories() {
     const list = $('categoryList');
     list.replaceChildren();
     for (const category of sortedCategories()) {
@@ -112,21 +113,28 @@ function renderCategorySettings() {
 $('categoryForm').addEventListener('submit', event => {
     event.preventDefault();
     const name = $('categoryName').value.trim();
-    if (!name) return;
+    if (!name) {
+        showSettingsStatus('Podaj nazwę kategorii.', 'categoryStatus');
+        return;
+    }
     if (categories.has(categoryKey(name))) {
-        settingsStatus('Kategoria o tej nazwie już istnieje.');
+        showSettingsStatus('Kategoria o tej nazwie już istnieje.', 'categoryStatus');
         return;
     }
     if (saveCategory({ name })) {
         $('categoryName').value = '';
-        renderCategorySettings();
+        renderCategories();
     }
+});
+
+document.querySelector('nav [data-page="categories"]').addEventListener('click', () => {
+    showSettingsStatus('', 'categoryStatus');
+    renderCategories();
 });
 
 $('settingsButton').addEventListener('click', () => {
     $('version').textContent = 'Wersja ' + Native.version();
-    settingsStatus('');
-    renderCategorySettings();
+    showSettingsStatus('');
     $('settings').showModal();
 });
 $('closeSettings').addEventListener('click', () => $('settings').close());

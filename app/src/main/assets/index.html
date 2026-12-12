@@ -13,7 +13,9 @@
 <body>
 <header>
   <div class="brand"><span class="mark" aria-hidden="true">▤</span><h1>Rozliczenia Rolne</h1></div>
-  <button id="settingsButton" class="settings-button">⚙ Ustawienia</button>
+  <button id="settingsButton" class="settings-button" aria-label="Ustawienia" title="Ustawienia">
+    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2h2l.7 2.5 2 .9 2.3-1.3 1.5 1.5-1.3 2.3.9 2L22 11v2l-2.9.9-.9 2 1.3 2.3-1.5 1.5-2.3-1.3-2 .9L13 22h-2l-.9-2.7-2-.9-2.3 1.3-1.5-1.5 1.3-2.3-.9-2L2 13v-2l2.7-.9.9-2-1.3-2.3 1.5-1.5 2.3 1.3 2-.9L11 2z"/><circle cx="12" cy="12" r="3.3"/></svg>
+  </button>
 </header>
 <main>
   <div id="status" role="status" hidden></div>
@@ -39,11 +41,22 @@
     <div class="heading"><button id="toggleAll">Zaznacz wszystkie</button><button id="export" class="primary" disabled>Zapisz Word</button></div>
     <div id="reportList" class="stack"></div>
   </section>
+  <section id="categories" aria-labelledby="categoryTitle" hidden>
+    <div class="heading"><h2 id="categoryTitle">Kategorie</h2></div>
+    <form id="categoryForm" class="panel category-form">
+      <label>Nazwa kategorii<input id="categoryName" maxlength="80" required></label>
+      <button type="submit" class="primary">Dodaj</button>
+    </form>
+    <p id="categoryStatus" class="inline-status" role="status" hidden></p>
+    <p class="muted" id="categoryHint">Wybierz, gdzie uwzględniać wpisy z każdej kategorii.</p>
+    <div id="categoryList" class="stack"></div>
+  </section>
 </main>
 <nav aria-label="Ekrany aplikacji">
   <button data-page="register" aria-current="page">Rejestr</button>
   <button data-page="summary">Podsumowanie</button>
   <button data-page="report">Raport</button>
+  <button data-page="categories">Kategorie</button>
 </nav>
 <template id="periodTemplate">
   <div class="period-buttons">
@@ -88,15 +101,6 @@
 <dialog id="settings">
   <div class="heading"><h2>Ustawienia</h2><button class="icon" id="closeSettings" aria-label="Zamknij">×</button></div>
   <div class="stack">
-    <section class="panel" aria-labelledby="categoryTitle">
-      <h3 id="categoryTitle">Kategorie</h3>
-      <form id="categoryForm" class="category-form">
-        <label>Nazwa kategorii<input id="categoryName" maxlength="80" required></label>
-        <button type="submit" class="primary">Dodaj</button>
-      </form>
-      <p class="muted" id="categoryHint">Wybierz, gdzie uwzględniać wpisy z każdej kategorii.</p>
-      <div id="categoryList" class="stack"></div>
-    </section>
     <section class="panel" aria-labelledby="appearanceTitle">
       <h3 id="appearanceTitle">Wygląd</h3>
       <div class="stack settings-tiles">

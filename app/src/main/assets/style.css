@@ -26,7 +26,7 @@ h2 { font-size: 1.3rem; }
 h3 { font-size: 1rem; margin: 20px 0 10px; }
 main { width: min(100%, 732px); padding: 16px 16px 92px; margin: auto; }
 nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 6px; justify-content: center; padding: 8px 12px; background: var(--surface); border-top: 1px solid var(--line); }
-nav button { flex: 1; max-width: 220px; border-color: transparent; padding-inline: 5px; }
+nav button { flex: 1 1 auto; min-width: 0; max-width: 220px; border-color: transparent; padding-inline: 4px; font-size: clamp(.72rem, 3.8vw, 1rem); }
 nav button[aria-current] { background: var(--selected); color: var(--selected-text); font-weight: 700; }
 button, input, select, textarea { font: inherit; }
 button { min-height: 44px; border: 1px solid var(--line); background: var(--surface); color: inherit; border-radius: 9px; padding: 8px 12px; cursor: pointer; }
@@ -105,9 +105,11 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 :root[data-theme="dark"] input[type=checkbox] { accent-color: #9ddeba; }
 :root[data-layout="compact"] .entry { padding: 6px 9px; }
 :root[data-layout="compact"] #entryList { gap: 4px; }
-.settings-button { background: transparent; color: white; border-color: #ffffff70; white-space: nowrap; }
+.settings-button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; background: transparent; color: white; border-color: #ffffff70; }
+.settings-button svg { width: 23px; height: 23px; }
 #settings .panel h3 { margin: 0 0 10px; }
-#settingsStatus { position: sticky; bottom: 0; margin-top: 8px; padding: 8px; background: var(--surface); color: var(--expense); }
+#settingsStatus, .inline-status { margin-top: 8px; padding: 8px; background: var(--surface); color: var(--expense); }
+#settingsStatus { position: sticky; bottom: 0; }
 .category-form { display: flex; align-items: flex-end; gap: 8px; }
 .category-form label { flex: 1; margin: 0; }
 #categoryHint { margin: 8px 0; }
