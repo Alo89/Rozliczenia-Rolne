@@ -19,7 +19,7 @@
 body { margin: 0; min-height: 100dvh; }
 header { background: var(--header); color: white; padding: 14px max(16px, calc((100% - 700px) / 2)); display: flex; justify-content: space-between; align-items: center; }
 .brand { display: flex; align-items: center; gap: 10px; }
-.mark { color: #f2c65f; font-size: 24px; }
+.mark { display: block; width: 40px; height: 40px; flex: none; border-radius: 9px; background: #07391f; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.16rem; }
 h2 { font-size: 1.3rem; }
