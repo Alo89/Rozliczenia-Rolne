@@ -136,3 +136,10 @@ test('the VAT report respects both chosen categories and category exclusions', (
     assert.deepEqual(ids(null), ['first', 'last', 'seed']);
     assert.deepEqual(ids(new Set()), []);
 });
+
+test('report sums integer grosze and preserves missing amounts', () => {
+    const { reportAmountTotals } = require('../app/src/main/assets/model');
+    const entries = [{ net: 111, tax: null, gross: 123 }, { net: 203, gross: 205 }, { net: 0, gross: 1 }];
+    assert.deepEqual([...reportAmountTotals(entries)], [['net', 314], ['tax', null], ['gross', 329]]);
+    assert.equal(reportAmountTotals([{ tax: 0 }]).get('tax'), 0);
+});

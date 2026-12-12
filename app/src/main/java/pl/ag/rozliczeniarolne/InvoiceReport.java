@@ -11,9 +11,11 @@ import org.json.JSONException;
 final class InvoiceReport {
     private static final String WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-    static void write(OutputStream output, JSONArray columns, JSONArray rows, String from, String to) throws IOException, JSONException {
+    static void write(OutputStream output, JSONArray columns, JSONArray rows, JSONArray totals, String from, String to)
+            throws IOException, JSONException {
         int columnCount = columns.length();
         if (columnCount == 0) throw new JSONException("Raport nie zawiera kolumn");
+        if (totals.length() != columnCount) throw new JSONException("Nieprawidłowa liczba kolumn w podsumowaniu");
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             add(zip, "[Content_Types].xml",
                     "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
@@ -42,12 +44,13 @@ final class InvoiceReport {
                 document.append("<w:gridCol w:w=\"").append(width).append("\"/>");
             }
             document.append("</w:tblGrid>");
-            addRow(document, columns, true);
+            addRow(document, columns, true, true);
             for (int index = 0; index < rows.length(); index++) {
                 JSONArray row = rows.getJSONArray(index);
                 if (row.length() != columnCount) throw new JSONException("Nieprawidłowa liczba kolumn w wierszu");
-                addRow(document, row, false);
+                addRow(document, row, false, false);
             }
+            addRow(document, totals, false, true);
             document.append("</w:tbl><w:sectPr><w:pgSz w:w=\"16838\" w:h=\"11906\" w:orient=\"landscape\"/>")
                     .append("<w:pgMar w:top=\"900\" w:right=\"900\" w:bottom=\"900\" w:left=\"900\" "
                             + "w:header=\"400\" w:footer=\"400\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>");
@@ -62,11 +65,11 @@ final class InvoiceReport {
         return "Okres rozliczenia: " + (start + " " + end).trim();
     }
 
-    private static void addRow(StringBuilder document, JSONArray cells, boolean header) throws JSONException {
+    private static void addRow(StringBuilder document, JSONArray cells, boolean header, boolean bold) throws JSONException {
         document.append("<w:tr>");
         if (header) document.append("<w:trPr><w:tblHeader/></w:trPr>");
         for (int index = 0; index < cells.length(); index++) {
-            document.append("<w:tc>").append(paragraph(cells.getString(index), header)).append("</w:tc>");
+            document.append("<w:tc>").append(paragraph(cells.getString(index), bold)).append("</w:tc>");
         }
         document.append("</w:tr>");
     }

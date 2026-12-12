@@ -280,7 +280,7 @@ public final class MainActivity extends Activity {
                 if (output == null) throw new IOException();
                 JSONObject report = new JSONObject(rows);
                 InvoiceReport.write(output, report.getJSONArray("columns"), report.getJSONArray("rows"),
-                        report.optString("from"), report.optString("to"));
+                        report.getJSONArray("totals"), report.optString("from"), report.optString("to"));
                 notifyWeb("Raport Word został zapisany.");
             } catch (Exception e) {
                 notifyWeb("Nie udało się zapisać raportu.");

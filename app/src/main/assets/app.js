@@ -404,9 +404,24 @@ $('toggleAll').addEventListener('click', () => {
     selected = list.every(entry => selected.has(entry.id)) ? new Set() : new Set(list.map(entry => entry.id));
     renderReport();
 });
+function reportTotalRow(invoices, columns) {
+    const amounts = reportAmountTotals(invoices);
+    const cells = columns.map(key => decimal(amounts.get(key)));
+    const labelIndex = columns.findIndex(key => key !== 'ordinal' && !amounts.has(key));
+    if (labelIndex >= 0) {
+        cells[labelIndex] = 'Razem';
+    } else {
+        const firstAmount = columns.findIndex(key => amounts.has(key));
+        const index = firstAmount < 0 ? 0 : firstAmount;
+        cells[index] = cells[index] ? 'Razem: ' + cells[index] : 'Razem';
+    }
+    return cells;
+}
+
 $('export').addEventListener('click', () => {
     const columns = reportColumnLayout(settings.reportColumns).filter(column => column.enabled).map(column => column.key);
-    const rows = reportEntries().filter(entry => selected.has(entry.id)).map((entry, index) => {
+    const invoices = reportEntries().filter(entry => selected.has(entry.id));
+    const rows = invoices.map((entry, index) => {
         const values = {
             ...entry, ordinal: String(index + 1), kind: entry.kind === 'income' ? 'Przychód' : 'Wydatek',
             group: categories.get(categoryKey(entry.group))?.name || entry.group,
@@ -417,7 +432,8 @@ $('export').addEventListener('click', () => {
     if (rows.length) {
         const { from, to } = periodRange('reportPeriod');
         const headings = columns.map(key => reportColumnLabels[key]);
-        Native.exportReport(JSON.stringify({ rows, columns: headings, from, to }));
+        const totals = reportTotalRow(invoices, columns);
+        Native.exportReport(JSON.stringify({ rows, columns: headings, totals, from, to }));
     }
 });
 

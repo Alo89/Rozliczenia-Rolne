@@ -58,6 +58,16 @@ function reportColumnLayout(saved) {
     return normalized.some(column => column.enabled) ? normalized : result;
 }
 
+function reportAmountTotals(entries) {
+    const totals = new Map([['net', null], ['tax', null], ['gross', null]]);
+    for (const entry of entries) {
+        for (const [key, total] of totals) {
+            if (Number.isSafeInteger(entry[key])) totals.set(key, (total ?? 0) + entry[key]);
+        }
+    }
+    return totals;
+}
+
 function categoryKey(name) {
     return (name || '').trim().normalize('NFC').toLocaleLowerCase('pl');
 }
@@ -161,4 +171,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportAmountTotals };
