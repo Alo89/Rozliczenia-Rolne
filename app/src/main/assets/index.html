@@ -75,12 +75,12 @@
 </template>
 <template id="fuelPeriodsTemplate">
   <div class="fuel-periods">
-    <label>Rok naboru<input id="fuelSeasonYear" type="number" inputmode="numeric" min="1901" max="9999" step="1" required></label>
+    <label>Rok rozliczenia<input id="fuelSeasonYear" type="number" inputmode="numeric" min="1901" max="9999" step="1" required></label>
     <div class="period-buttons">
-      <button data-fuel-season="february" type="button">Nabór lutowy</button>
-      <button data-fuel-season="august" type="button">Nabór sierpniowy</button>
+      <button data-fuel-season="february" type="button">Okres sierpień–styczeń</button>
+      <button data-fuel-season="august" type="button">Okres luty–lipiec</button>
     </div>
-    <p id="fuelSeasonError" class="period-error" role="status" hidden>Podaj poprawny rok naboru.</p>
+    <p id="fuelSeasonError" class="period-error" role="status" hidden>Podaj poprawny rok rozliczenia.</p>
     <p class="muted">Zakres dotyczy daty zakupu. Gdy jej brakuje, raport używa daty wystawienia.</p>
   </div>
 </template>
