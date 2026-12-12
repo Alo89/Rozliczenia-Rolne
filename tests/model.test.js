@@ -61,3 +61,29 @@ test('existing groups and newly defined categories apply independent exclusions'
     assert.deepEqual(invoicesForReport(entries, catalog).map(entry => entry.id), ['legacy', 'report-only', 'individual']);
     assert.equal(entries.length, 5);
 });
+
+test('renaming preserves exclusions and identifies every matching historical entry by ID', () => {
+    const { categoryRename } = require('../app/src/main/assets/model');
+    const entries = [
+        { id: 'existing-id', group: 'Paliwo', gross: 1900 },
+        { id: 'legacy-id', group: ' PALIWO ', gross: 2300 },
+        { id: 'another-id', group: 'Części', gross: 3000 }
+    ];
+    const saved = [{ name: 'Paliwo', excludeSummary: true, excludeReport: false }, { name: 'Nasiona' }];
+    const renamed = categoryRename(entries, saved, 'paliwo', 'Olej napędowy');
+    assert.deepEqual(renamed.categories, [
+        { name: 'Nasiona' }, { name: 'Olej napędowy', excludeSummary: true, excludeReport: false }
+    ]);
+    assert.deepEqual(renamed.entries, [
+        { id: 'existing-id', group: 'Paliwo' }, { id: 'legacy-id', group: ' PALIWO ' }
+    ]);
+    assert.equal(entries[0].gross, 1900);
+    assert.deepEqual(categoryRename(entries, saved, 'paliwo', 'PALIWO').entries, renamed.entries);
+    assert.deepEqual(categoryRename(entries, saved, 'nasiona', 'Zboże').entries, []);
+    assert.deepEqual(categoryRename(entries, saved, 'części', 'Narzędzia').entries, [
+        { id: 'another-id', group: 'Części' }
+    ]);
+    assert.match(categoryRename(entries, saved, 'paliwo', 'Części').error, /już istnieje/);
+    assert.match(categoryRename(entries, saved, 'paliwo', 'NASIONA').error, /już istnieje/);
+    assert.match(categoryRename(entries, saved, 'paliwo', ' ').error, /Podaj nazwę/);
+});

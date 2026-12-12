@@ -98,12 +98,53 @@ function categorySwitch(category, key, label) {
     return wrapper;
 }
 
+let renamingCategory = '';
+
+function openCategoryRename(category) {
+    renamingCategory = categoryKey(category.name);
+    const input = $('categoryRenameName');
+    input.value = category.name;
+    showSettingsStatus('', 'categoryRenameStatus');
+    $('categoryRename').showModal();
+    input.select();
+}
+
+$('cancelCategoryRename').addEventListener('click', () => $('categoryRename').close());
+$('categoryRenameForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const name = $('categoryRenameName').value.trim();
+    const result = categoryRename(entries, settings.categories, renamingCategory, name);
+    if (result.error) {
+        showSettingsStatus(result.error, 'categoryRenameStatus');
+        return;
+    }
+    const updated = { ...settings, categories: result.categories };
+    if (!Native.renameCategory(JSON.stringify({ name, entries: result.entries, settings: updated }))) {
+        showSettingsStatus('Nie udało się zmienić nazwy kategorii.', 'categoryRenameStatus');
+        return;
+    }
+    settings = updated;
+    const filterWasActive = $('groupFilter').value === renamingCategory;
+    $('categoryRename').close();
+    refresh();
+    if (filterWasActive) {
+        $('groupFilter').value = categoryKey(name);
+        renderRegister();
+    }
+    renderCategories();
+});
+
 function renderCategories() {
     const list = $('categoryList');
     list.replaceChildren();
     for (const category of sortedCategories()) {
         const row = element('div', '', 'card category-card');
-        row.append(element('strong', category.name), categorySwitch(category, 'excludeSummary', 'W podsumowaniach'),
+        const title = element('div', '', 'category-heading');
+        const rename = element('button', 'Zmień nazwę');
+        rename.setAttribute('aria-label', 'Zmień nazwę — ' + category.name);
+        rename.addEventListener('click', () => openCategoryRename(category));
+        title.append(element('strong', category.name), rename);
+        row.append(title, categorySwitch(category, 'excludeSummary', 'W podsumowaniach'),
             categorySwitch(category, 'excludeReport', 'W raporcie faktur'));
         list.append(row);
     }

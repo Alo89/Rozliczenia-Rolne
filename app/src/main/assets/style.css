@@ -113,7 +113,9 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 .category-form { display: flex; align-items: flex-end; gap: 8px; }
 .category-form label { flex: 1; margin: 0; }
 #categoryHint { margin: 8px 0; }
-.category-card strong { display: block; overflow-wrap: anywhere; }
+.category-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.category-heading strong { min-width: 0; overflow-wrap: anywhere; }
+.category-heading button { flex: none; font-size: .85rem; }
 .category-card .check { min-height: 36px; margin: 2px 0 0; }
 .category-card .check input { flex: none; }
 .settings-tiles fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }

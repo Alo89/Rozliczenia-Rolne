@@ -98,6 +98,17 @@
     <div class="heading"><button type="button" id="deleteEntry" class="danger" hidden>Usuń pozycję</button><button id="saveEntry" type="submit" class="primary">Zapisz</button></div>
   </form>
 </dialog>
+<dialog id="categoryRename" aria-labelledby="categoryRenameTitle">
+  <form id="categoryRenameForm">
+    <h2 id="categoryRenameTitle">Zmień nazwę kategorii</h2>
+    <label>Nowa nazwa<input id="categoryRenameName" maxlength="80" required></label>
+    <p id="categoryRenameStatus" class="inline-status" role="alert" hidden></p>
+    <div class="heading">
+      <button id="cancelCategoryRename" type="button">Anuluj</button>
+      <button type="submit" class="primary">Zapisz nazwę</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="settings">
   <div class="heading"><h2>Ustawienia</h2><button class="icon" id="closeSettings" aria-label="Zamknij">×</button></div>
   <div class="stack">

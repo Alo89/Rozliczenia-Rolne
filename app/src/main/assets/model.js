@@ -25,6 +25,22 @@ function categoryCatalog(entries, saved) {
     return categories;
 }
 
+function categoryRename(entries, saved, oldKey, name) {
+    const key = categoryKey(name);
+    if (!key) return { error: 'Podaj nazwę kategorii.' };
+    const catalog = categoryCatalog(entries, saved);
+    const category = catalog.get(oldKey);
+    if (!category) return { error: 'Nie znaleziono kategorii.' };
+    if (key !== oldKey && catalog.has(key)) {
+        return { error: 'Kategoria o tej nazwie już istnieje.' };
+    }
+    return {
+        categories: [...saved.filter(item => categoryKey(item.name) !== oldKey), { ...category, name }],
+        entries: entries.filter(entry => categoryKey(entry.group) === oldKey)
+            .map(({ id, group }) => ({ id, group }))
+    };
+}
+
 function invoicesForReport(entries, categories) {
     return entries.filter(entry => entry.type === 'invoice'
         && !categories.get(categoryKey(entry.group))?.excludeReport);
@@ -95,4 +111,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename };

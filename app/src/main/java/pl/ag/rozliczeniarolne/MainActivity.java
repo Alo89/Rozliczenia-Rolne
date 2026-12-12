@@ -172,12 +172,29 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String getSettings() {
-            return getSharedPreferences("settings", MODE_PRIVATE).getString("configuration", "{}");
+            String legacy = getSharedPreferences("settings", MODE_PRIVATE).getString("configuration", "{}");
+            return store.settings(legacy);
         }
 
         @JavascriptInterface public boolean saveSettings(String payload) {
-            return getSharedPreferences("settings", MODE_PRIVATE).edit()
-                    .putString("configuration", payload).commit();
+            try {
+                store.saveSettings(payload);
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface public boolean renameCategory(String payload) {
+            try {
+                JSONObject request = new JSONObject(payload);
+                String name = request.getString("name");
+                if (name.isEmpty() || name.length() > 80) return false;
+                store.renameCategory(request.getJSONArray("entries"), name, request.getJSONObject("settings").toString());
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         @JavascriptInterface public void checkUpdate() { runOnUiThread(() -> updater.check(true)); }
