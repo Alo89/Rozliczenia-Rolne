@@ -35,6 +35,7 @@ function periodEntries(entries, from, to, getDate = entry => entry.date) {
 }
 
 const reportColumnLabels = {
+    ordinal: 'Lp.',
     date: 'Data wystawienia', purchaseDate: 'Data zakupu', number: 'Numer faktury', party: 'Kontrahent',
     kind: 'Rodzaj', group: 'Kategoria', net: 'Netto (PLN)', tax: 'VAT (PLN)', gross: 'Brutto (PLN)',
     due: 'Termin płatności', note: 'Opis'
@@ -51,6 +52,7 @@ function reportColumnLayout(saved) {
             valid.push({ key: column.key, enabled: column.enabled === true });
         }
     }
+    if (!valid.some(column => column.key === 'ordinal')) valid.unshift({ key: 'ordinal', enabled: true });
     const normalized = [...valid, ...result.filter(column => !valid.some(existing => existing.key === column.key))
         .map(column => ({ ...column, enabled: false }))];
     return normalized.some(column => column.enabled) ? normalized : result;

@@ -104,7 +104,10 @@ test('report columns keep saved order and old invoices remain searchable by date
         { key:'tax', enabled:true }, { key:'number', enabled:true },
         { key:'tax', enabled:true }, { key:'unknown', enabled:true }
     ]);
-    assert.deepEqual(chosen.filter(column => column.enabled).map(column => column.key), ['tax','number']);
+    assert.deepEqual(chosen.filter(column => column.enabled).map(column => column.key), ['ordinal','tax','number']);
+    assert.deepEqual(reportColumnLayout()[0], { key: 'ordinal', enabled: true });
+    assert.deepEqual(reportColumnLayout([{ key: 'tax', enabled: true }, { key: 'ordinal', enabled: false }]).slice(0, 2),
+        [{ key: 'tax', enabled: true }, { key: 'ordinal', enabled: false }]);
     assert.equal(reportColumnLayout().some(column => column.key === 'purchaseDate' && column.enabled), true);
     const entries = [
         { id:'cross-boundary', date:'2026-08-01', purchaseDate:'2026-07-31' },

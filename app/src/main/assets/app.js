@@ -406,9 +406,9 @@ $('toggleAll').addEventListener('click', () => {
 });
 $('export').addEventListener('click', () => {
     const columns = reportColumnLayout(settings.reportColumns).filter(column => column.enabled).map(column => column.key);
-    const rows = reportEntries().filter(entry => selected.has(entry.id)).map(entry => {
+    const rows = reportEntries().filter(entry => selected.has(entry.id)).map((entry, index) => {
         const values = {
-            ...entry, kind: entry.kind === 'income' ? 'Przychód' : 'Wydatek',
+            ...entry, ordinal: String(index + 1), kind: entry.kind === 'income' ? 'Przychód' : 'Wydatek',
             group: categories.get(categoryKey(entry.group))?.name || entry.group,
             net: decimal(entry.net), tax: decimal(entry.tax), gross: decimal(entry.gross)
         };

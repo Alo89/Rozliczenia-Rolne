@@ -31,8 +31,15 @@ final class InvoiceReport {
                 document.append("<w:").append(edge).append(" w:val=\"single\" w:sz=\"4\"/>");
             }
             document.append("</w:tblBorders></w:tblPr><w:tblGrid>");
+            int ordinalIndex = -1;
             for (int column = 0; column < columnCount; column++) {
-                document.append("<w:gridCol w:w=\"").append(15038 / columnCount).append("\"/>");
+                if ("Lp.".equals(columns.getString(column))) ordinalIndex = column;
+            }
+            boolean narrowOrdinal = ordinalIndex >= 0 && columnCount > 1;
+            int columnWidth = narrowOrdinal ? (15038 - 650) / (columnCount - 1) : 15038 / columnCount;
+            for (int column = 0; column < columnCount; column++) {
+                int width = narrowOrdinal && column == ordinalIndex ? 650 : columnWidth;
+                document.append("<w:gridCol w:w=\"").append(width).append("\"/>");
             }
             document.append("</w:tblGrid>");
             addRow(document, columns, true);

@@ -8,8 +8,8 @@ android {
         applicationId 'pl.ag.rozliczeniarolne'
         minSdk 26
         targetSdk 34
-        versionCode 9
-        versionName '0.1.8'
+        versionCode 10
+        versionName '0.1.9'
     }
 
     if (System.getenv('SIGN_STORE')) {
