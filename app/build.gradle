@@ -8,8 +8,8 @@ android {
         applicationId 'pl.ag.rozliczeniarolne'
         minSdk 26
         targetSdk 34
-        versionCode 12
-        versionName '0.1.11'
+        versionCode 13
+        versionName '0.1.12'
     }
 
     if (System.getenv('SIGN_STORE')) {
@@ -30,5 +30,4 @@ android {
 dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.core:core:1.13.1'
-    implementation 'com.google.mlkit:text-recognition:16.0.1'
 }

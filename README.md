@@ -1,6 +1,6 @@
 # Rozliczenia Rolne
 
-Aplikacja Android (od Androida 8) do prowadzenia lokalnego rejestru przychodów, wydatków i faktur. Odczyt zdjęć faktur działa na urządzeniu. Podsumowania korzystają z daty dokumentu i kwot brutto w PLN. Raport Word obejmuje faktury zaznaczone przed eksportem.
+Aplikacja Android (od Androida 8) do prowadzenia lokalnego rejestru przychodów, wydatków i faktur. Zdjęcia faktur są przechowywane lokalnie, a dane faktur wpisuje się ręcznie. Podsumowania korzystają z daty dokumentu i kwot brutto w PLN. Raport Word obejmuje faktury zaznaczone przed eksportem.
 
 ## Budowanie
 

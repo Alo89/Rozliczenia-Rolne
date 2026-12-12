@@ -9,7 +9,6 @@ let entries = [];
 let editing = null;
 let photo = '';
 let reading = false;
-let recognized = {};
 let selected = new Set();
 let categories = new Map();
 const reportFilter = { id: 'reportCategoryFilters', excluded: 'excludeReport', selected: null };
@@ -294,7 +293,6 @@ function setEntryCategories(entry) {
 function openEditor(entry, type = 'other') {
     editing = entry;
     photo = entry?.photo || '';
-    recognized = {};
     form.reset();
     field('kind').value = entry?.kind || 'expense';
     field('type').value = entry?.type || type;
@@ -315,7 +313,7 @@ function openEditor(entry, type = 'other') {
 function requestPhoto(camera) {
     reading = true;
     renderPhoto();
-    $('ocrStatus').textContent = 'Odczytywanie zdjęcia…';
+    $('ocrStatus').textContent = 'Dodawanie zdjęcia…';
     $('ocrStatus').hidden = false;
     Native.pickPhoto(camera);
 }
@@ -326,27 +324,11 @@ window.photoResult = (id, text, message) => {
         Native.discardPhoto();
         return;
     }
-    if (id) {
-        photo = id;
-        recognized = readInvoice(text);
-        for (const name of ['number', 'date', 'due', 'gross', 'net', 'tax']) {
-            if (recognized[name] == null || recognized[name] === '') continue;
-            if (field(name).value && !(name === 'date' && !editing && field(name).value === localDate())) continue;
-            field(name).value = ['gross', 'net', 'tax'].includes(name) ? decimal(recognized[name]) : recognized[name];
-        }
-        applyParty();
-    }
-    $('ocrStatus').textContent = message || (id ? 'Zdjęcie dodano. Sprawdź odczytane dane przed zapisem.' : '');
+    if (id) photo = id;
+    $('ocrStatus').textContent = message || (id ? 'Zdjęcie dodano. Uzupełnij dane ręcznie.' : '');
     $('ocrStatus').hidden = !$('ocrStatus').textContent;
     renderPhoto();
 };
-
-function applyParty() {
-    const candidate = field('kind').value === 'income' ? recognized.buyer : recognized.seller;
-    if (candidate && (!field('party').value || [recognized.seller, recognized.buyer].includes(field('party').value))) {
-        field('party').value = candidate.slice(0, 150);
-    }
-}
 
 function showEditorError(message) {
     $('editorError').textContent = message;
@@ -467,7 +449,6 @@ $('removePhoto').addEventListener('click', () => {
     $('ocrStatus').hidden = true;
     renderPhoto();
 });
-field('kind').addEventListener('change', applyParty);
 field('type').addEventListener('change', toggleInvoice);
 field('category').addEventListener('change', toggleNewEntryCategory);
 const navigation = document.querySelectorAll('nav button');
