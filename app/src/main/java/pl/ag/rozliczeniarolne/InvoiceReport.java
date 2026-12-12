@@ -32,7 +32,7 @@ final class InvoiceReport {
                 document.append("<w:gridCol w:w=\"").append(width).append("\"/>");
             }
             document.append("</w:tblGrid>");
-            addRow(document, new String[]{"Data", "Numer faktury", "Kontrahent", "Rodzaj", "Grupa",
+            addRow(document, new String[]{"Data", "Numer faktury", "Kontrahent", "Rodzaj", "Kategoria",
                     "Netto (PLN)", "VAT (PLN)", "Brutto (PLN)"}, true);
             for (int index = 0; index < rows.length(); index++) {
                 JSONArray row = rows.getJSONArray(index);

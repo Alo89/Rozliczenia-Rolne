@@ -11,11 +11,31 @@ function periodEntries(entries, from, to) {
     return entries.filter(entry => (!from || entry.date >= from) && (!to || entry.date <= to));
 }
 
-function summarize(entries) {
+function categoryKey(name) {
+    return (name || '').trim().normalize('NFC').toLocaleLowerCase('pl');
+}
+
+function categoryCatalog(entries, saved) {
+    const categories = new Map();
+    for (const category of saved) categories.set(categoryKey(category.name), category);
+    for (const { group } of entries) {
+        const key = categoryKey(group);
+        if (key && !categories.has(key)) categories.set(key, { name: group });
+    }
+    return categories;
+}
+
+function invoicesForReport(entries, categories) {
+    return entries.filter(entry => entry.type === 'invoice'
+        && !categories.get(categoryKey(entry.group))?.excludeReport);
+}
+
+function summarize(entries, categories = new Map()) {
     const totals = { income: 0, expense: 0, balance: 0, groups: new Map() };
     for (const entry of entries) {
-        if (entry.excluded) continue;
-        const group = entry.group || 'Bez grupy';
+        const category = categories.get(categoryKey(entry.group));
+        if (entry.excluded || category?.excludeSummary) continue;
+        const group = category?.name || entry.group || 'Bez kategorii';
         if (!totals.groups.has(group)) totals.groups.set(group, { income: 0, expense: 0 });
         totals[entry.kind] += entry.gross;
         totals.groups.get(group)[entry.kind] += entry.gross;
@@ -75,4 +95,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport };

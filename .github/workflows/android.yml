@@ -26,6 +26,7 @@ jobs:
         run: |
           node --check app/src/main/assets/model.js
           node --check app/src/main/assets/app.js
+          node --check app/src/main/assets/settings.js
           node --test tests/*.test.js
       - name: Install Android SDK
         run: |

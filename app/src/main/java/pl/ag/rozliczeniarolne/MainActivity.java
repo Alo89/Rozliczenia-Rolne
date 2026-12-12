@@ -3,6 +3,7 @@ package pl.ag.rozliczeniarolne;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -66,6 +67,11 @@ public final class MainActivity extends Activity {
         setContentView(web);
         web.loadUrl(HOME);
         if (state == null) updater.check(false);
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        callWeb("updateSystemTheme");
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -158,6 +164,20 @@ public final class MainActivity extends Activity {
                     notifyWeb("Nie udało się otworzyć okna zapisu.");
                 }
             });
+        }
+
+        @JavascriptInterface public boolean systemDark() {
+            return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+        }
+
+        @JavascriptInterface public String getSettings() {
+            return getSharedPreferences("settings", MODE_PRIVATE).getString("configuration", "{}");
+        }
+
+        @JavascriptInterface public boolean saveSettings(String payload) {
+            return getSharedPreferences("settings", MODE_PRIVATE).edit()
+                    .putString("configuration", payload).commit();
         }
 
         @JavascriptInterface public void checkUpdate() { runOnUiThread(() -> updater.check(true)); }

@@ -8,11 +8,12 @@
 <link rel="stylesheet" href="style.css">
 <script src="model.js" defer></script>
 <script src="app.js" defer></script>
+<script src="settings.js" defer></script>
 </head>
 <body>
 <header>
   <div class="brand"><span class="mark" aria-hidden="true">▤</span><h1>Rozliczenia Rolne</h1></div>
-  <button id="settingsButton" class="icon" aria-label="Ustawienia">⚙</button>
+  <button id="settingsButton" class="settings-button">⚙ Ustawienia</button>
 </header>
 <main>
   <div id="status" role="status" hidden></div>
@@ -21,7 +22,7 @@
     <div class="actions"><button id="addInvoice">+ Dodaj fakturę</button></div>
     <div class="filters">
       <label>Szukaj<input id="search" type="search" placeholder="Kontrahent lub numer faktury"></label>
-      <label>Grupa<select id="groupFilter"><option value="">Wszystkie grupy</option></select></label>
+      <label>Kategoria<select id="groupFilter"><option value="">Wszystkie kategorie</option></select></label>
     </div>
     <div id="entryList" class="stack"></div>
   </section>
@@ -29,7 +30,7 @@
     <div class="heading"><h2 id="summaryTitle">Podsumowanie</h2></div>
     <div id="summaryPeriod" class="panel period"></div>
     <div id="totals" class="totals"></div>
-    <h3>Według grup</h3>
+    <h3>Według kategorii</h3>
     <div id="groupTotals" class="stack"></div>
   </section>
   <section id="report" aria-labelledby="reportTitle" hidden>
@@ -76,7 +77,7 @@
       <label>VAT (PLN)<input name="tax" inputmode="decimal" maxlength="15"></label>
     </div>
     <label>Kontrahent<input name="party" maxlength="150"></label>
-    <label>Grupa<input name="group" list="groups" placeholder="Np. Paliwo" maxlength="80"></label>
+    <label>Kategoria<input name="group" list="groups" placeholder="Np. Paliwo" maxlength="80"></label>
     <datalist id="groups"></datalist>
     <label>Opis<textarea name="note" rows="2" maxlength="1000"></textarea></label>
     <label class="check"><input name="excluded" type="checkbox"> Pomiń w podsumowaniach</label>
@@ -86,8 +87,35 @@
 </dialog>
 <dialog id="settings">
   <div class="heading"><h2>Ustawienia</h2><button class="icon" id="closeSettings" aria-label="Zamknij">×</button></div>
-  <p id="version"></p>
-  <button id="checkUpdate" class="primary">Sprawdź aktualizacje</button>
+  <div class="stack">
+    <section class="panel" aria-labelledby="categoryTitle">
+      <h3 id="categoryTitle">Kategorie</h3>
+      <form id="categoryForm" class="category-form">
+        <label>Nazwa kategorii<input id="categoryName" maxlength="80" required></label>
+        <button type="submit" class="primary">Dodaj</button>
+      </form>
+      <p class="muted" id="categoryHint">Wybierz, gdzie uwzględniać wpisy z każdej kategorii.</p>
+      <div id="categoryList" class="stack"></div>
+    </section>
+    <section class="panel" aria-labelledby="appearanceTitle">
+      <h3 id="appearanceTitle">Wygląd</h3>
+      <div class="stack settings-tiles">
+        <fieldset><legend>Motyw aplikacji</legend><div id="themeTiles" class="theme-tiles"></div></fieldset>
+        <fieldset><legend>Kolorystyka</legend><div id="paletteTiles" class="palette-tiles"></div></fieldset>
+      </div>
+      <label>Układ rejestru<select id="registryLayout">
+        <option value="standard">Standardowy</option><option value="compact">Kompaktowy</option>
+      </select></label>
+      <label class="check"><input id="showSummary" type="checkbox"> Pokaż kartę Podsumowanie</label>
+      <label class="check"><input id="showReport" type="checkbox"> Pokaż kartę Raport</label>
+    </section>
+    <section class="panel" aria-labelledby="applicationTitle">
+      <h3 id="applicationTitle">Aplikacja</h3>
+      <p id="version" class="muted"></p>
+      <button id="checkUpdate" class="primary">Sprawdź aktualizacje</button>
+    </section>
+  </div>
+  <p id="settingsStatus" role="status" hidden></p>
 </dialog>
 </body>
 </html>

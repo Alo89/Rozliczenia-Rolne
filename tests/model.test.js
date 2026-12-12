@@ -36,3 +36,28 @@ test('extracts labelled Polish invoice data and ignores unrelated dates and valu
     const unreliable = readInvoice('Data wystawienia: 31.02.2026\n08.01.2026\nKwota 100,00');
     assert.deepEqual(unreliable, { date: '', due: '' });
 });
+
+test('existing groups and newly defined categories apply independent exclusions', () => {
+    const { categoryCatalog, categoryKey, invoicesForReport } = require('../app/src/main/assets/model');
+    const entries = [
+        { id: 'legacy', type: 'invoice', group: 'Paliwo', gross: 400, kind: 'expense' },
+        { id: 'report-only', type: 'invoice', group: 'Nawozy', gross: 200, kind: 'expense' },
+        { id: 'summary-only', type: 'invoice', group: ' NASIONA ', gross: 100, kind: 'expense' },
+        { id: 'individual', type: 'invoice', group: '', gross: 900, kind: 'income', excluded: true },
+        { id: 'manual', type: 'other', group: '', gross: 300, kind: 'income' }
+    ];
+    const catalog = categoryCatalog(entries, [
+        { name: 'Nawozy', excludeSummary: true },
+        { name: 'Nasiona', excludeReport: true },
+        { name: 'Zboże' }
+    ]);
+    assert.equal(catalog.get(categoryKey(' PALIWO ')).name, 'Paliwo');
+    assert.equal(catalog.get(categoryKey('Zboże')).name, 'Zboże');
+    assert.equal(catalog.size, 4);
+    const total = summarize(entries, catalog);
+    assert.deepEqual([total.income, total.expense, total.balance], [300, 500, -200]);
+    assert.deepEqual(total.groups.get('Nasiona'), { income: 0, expense: 100 });
+    assert.equal(total.groups.has('Nawozy'), false);
+    assert.deepEqual(invoicesForReport(entries, catalog).map(entry => entry.id), ['legacy', 'report-only', 'individual']);
+    assert.equal(entries.length, 5);
+});

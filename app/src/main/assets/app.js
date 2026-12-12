@@ -11,6 +11,7 @@ let photo = '';
 let reading = false;
 let recognized = {};
 let selected = new Set();
+let categories = new Map();
 
 function element(tag, value, classes = '') {
     const node = document.createElement(tag);
@@ -29,7 +30,9 @@ function decimal(cents) {
 }
 
 function description(entry) {
-    return [entry.date, entry.group, entry.type === 'invoice' ? 'Faktura' : '', entry.excluded ? 'Poza podsumowaniem' : '']
+    const category = categories.get(categoryKey(entry.group));
+    return [entry.date, category?.name || entry.group, entry.type === 'invoice' ? 'Faktura' : '',
+        entry.excluded || category?.excludeSummary ? 'Poza podsumowaniem' : '']
         .filter(Boolean).join(' · ');
 }
 
@@ -44,7 +47,7 @@ function renderRegister() {
     const search = $('search').value.trim().toLocaleLowerCase('pl');
     const group = $('groupFilter').value;
     for (const entry of entries) {
-        if (group && entry.group !== group) continue;
+        if (group && categoryKey(entry.group) !== group) continue;
         if (![entry.party, entry.number, entry.note].some(value => value.toLocaleLowerCase('pl').includes(search))) continue;
         const button = element('button', '', 'card entry');
         const details = element('div', '');
@@ -63,18 +66,27 @@ function refresh() {
         const response = JSON.parse(Native.list());
         if (!Array.isArray(response)) throw new Error(response.error);
         entries = response;
-        const groups = [...new Set(entries.map(entry => entry.group).filter(Boolean))]
-            .sort((a, b) => a.localeCompare(b, 'pl'));
-        const previous = $('groupFilter').value;
-        $('groupFilter').replaceChildren(new Option('Wszystkie grupy', ''), ...groups.map(group => new Option(group)));
-        if (groups.includes(previous)) $('groupFilter').value = previous;
-        $('groups').replaceChildren(...groups.map(group => new Option(group)));
-        renderRegister();
-        renderSummary();
-        renderReport();
+        renderEntries();
     } catch (error) {
         window.notifyUser(error.message || 'Nie udało się odczytać rejestru.');
     }
+}
+
+function renderEntries() {
+    categories = categoryCatalog(entries, settings.categories);
+    const sorted = sortedCategories();
+    const previous = $('groupFilter').value;
+    $('groupFilter').replaceChildren(new Option('Wszystkie kategorie', ''), ...sorted.map(category =>
+        new Option(category.name, categoryKey(category.name))));
+    if (categories.has(previous)) $('groupFilter').value = previous;
+    $('groups').replaceChildren(...sorted.map(category => new Option(category.name)));
+    renderRegister();
+    renderSummary();
+    renderReport();
+}
+
+function sortedCategories() {
+    return [...categories.values()].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
 }
 
 function setupPeriod(id, initial, render) {
@@ -120,7 +132,7 @@ function totalCard(title, cents, type) {
 }
 
 function renderSummary() {
-    const total = summarize(forPeriod('summaryPeriod'));
+    const total = summarize(forPeriod('summaryPeriod'), categories);
     $('totals').replaceChildren(totalCard('Przychody', total.income, 'income'),
         totalCard('Wydatki', total.expense, 'expense'), totalCard('Różnica', total.balance, 'balance'));
     const groups = $('groupTotals');
@@ -137,7 +149,7 @@ function renderSummary() {
 }
 
 function reportEntries() {
-    return forPeriod('reportPeriod').filter(entry => entry.type === 'invoice');
+    return invoicesForReport(forPeriod('reportPeriod'), categories);
 }
 
 function reportButtons(list) {
@@ -249,6 +261,7 @@ form.addEventListener('submit', event => {
     const type = field('type').value;
     const invoice = type === 'invoice';
     const value = name => field(name).value.trim();
+    const group = value('group');
     const gross = moneyToCents(value('gross'));
     const net = invoice ? moneyToCents(value('net')) : null;
     const tax = invoice ? moneyToCents(value('tax')) : null;
@@ -259,7 +272,7 @@ form.addEventListener('submit', event => {
     const result = JSON.parse(Native.save(JSON.stringify({
         id: editing?.id || '', kind: value('kind'), type, date: value('date'), gross, net, tax,
         number: invoice ? value('number') : '', due: invoice ? value('due') : '',
-        party: value('party'), group: value('group'), note: value('note'),
+        party: value('party'), group: categories.get(categoryKey(group))?.name || group, note: value('note'),
         excluded: field('excluded').checked, photo: invoice ? photo : ''
     })));
     if (result.error) {
@@ -291,7 +304,7 @@ $('toggleAll').addEventListener('click', () => {
 $('export').addEventListener('click', () => {
     const rows = reportEntries().filter(entry => selected.has(entry.id)).map(entry => [
         entry.date, entry.number, entry.party, entry.kind === 'income' ? 'Przychód' : 'Wydatek',
-        entry.group, decimal(entry.net), decimal(entry.tax), decimal(entry.gross)
+        categories.get(categoryKey(entry.group))?.name || entry.group, decimal(entry.net), decimal(entry.tax), decimal(entry.gross)
     ]);
     if (rows.length) Native.exportReport(JSON.stringify(rows));
 });
@@ -317,12 +330,6 @@ $('removePhoto').addEventListener('click', () => {
 });
 field('kind').addEventListener('change', applyParty);
 field('type').addEventListener('change', toggleInvoice);
-$('settingsButton').addEventListener('click', () => {
-    $('version').textContent = 'Wersja ' + Native.version();
-    $('settings').showModal();
-});
-$('closeSettings').addEventListener('click', () => $('settings').close());
-$('checkUpdate').addEventListener('click', () => Native.checkUpdate());
 const navigation = document.querySelectorAll('nav button');
 for (const button of navigation) button.addEventListener('click', () => {
     for (const item of navigation) {
@@ -332,4 +339,3 @@ for (const button of navigation) button.addEventListener('click', () => {
     }
     window.scrollTo(0, 0);
 });
-refresh();
