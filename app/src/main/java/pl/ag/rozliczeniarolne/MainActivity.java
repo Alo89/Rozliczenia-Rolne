@@ -13,6 +13,10 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.core.content.FileProvider;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,6 +40,7 @@ public final class MainActivity extends Activity {
     private Updater updater;
     private File cameraFile;
     private volatile String draftPhoto = "";
+    private TextRecognizer recognizer;
     private String reportRows;
 
     @Override public void onCreate(Bundle state) {
@@ -240,7 +245,17 @@ public final class MainActivity extends Activity {
                     output.write(buffer, 0, read);
                 }
             }
-            runOnUiThread(() -> finishPhoto(id, "", "Zdjęcie dodano. Uzupełnij dane ręcznie."));
+            InputImage image = InputImage.fromFilePath(this, Uri.fromFile(stored));
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) {
+                    stored.delete();
+                    return;
+                }
+                if (recognizer == null) recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                recognizer.process(image)
+                        .addOnSuccessListener(text -> finishPhoto(id, text.getText(), ""))
+                        .addOnFailureListener(e -> finishPhoto(id, "", "Zdjęcie dodano. Uzupełnij dane ręcznie."));
+            });
         } catch (Exception e) {
             stored.delete();
             photoResult("", "", "Nie udało się odczytać zdjęcia. Wybierz inny plik (maks. 40 MB).");
@@ -311,6 +326,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         discardDraft("");
+        if (recognizer != null) recognizer.close();
         files.shutdown();
         web.destroy();
         store.close();
