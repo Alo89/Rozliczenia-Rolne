@@ -139,3 +139,7 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 .report-column .check { margin: 0; overflow-wrap: anywhere; }
 .report-column input { flex: none; }
 .report-column button { padding: 0; }
+
+#ocrDetails { margin: 8px 0; }
+#ocrDetails summary { cursor: pointer; font-weight: 650; }
+#ocrText { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--surface); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }

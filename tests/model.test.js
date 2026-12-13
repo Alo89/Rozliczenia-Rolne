@@ -31,10 +31,10 @@ test('extracts labelled Polish invoice data and ignores unrelated dates and valu
     const parsed = readInvoice(['Faktura VAT nr FV/2/2026', 'Data wystawienia: 7.12.2026',
         'Termin płatności: 2026-12-21', 'Sprzedawca: Firma A', 'Nabywca:', 'Firma B',
         'Razem netto: 1 000,00 PLN', 'Kwota VAT 230,00', 'Do zapłaty 1 230,00 PLN'].join('\n'));
-    assert.deepEqual(parsed, { number: 'FV/2/2026', date: '2026-12-07', due: '2026-12-21',
+    assert.deepEqual(parsed, { number: 'FV/2/2026', date: '2026-12-07', purchaseDate: '', due: '2026-12-21',
         gross: 123000, net: 100000, tax: 23000, seller: 'Firma A', buyer: 'Firma B' });
     const unreliable = readInvoice('Data wystawienia: 31.02.2026\n08.01.2026\nKwota 100,00');
-    assert.deepEqual(unreliable, { date: '', due: '' });
+    assert.deepEqual(unreliable, { date: '', purchaseDate: '', due: '' });
 });
 
 test('existing groups and newly defined categories apply independent exclusions', () => {
@@ -159,4 +159,12 @@ test('liters retain three decimal places and sum independently of invoice amount
     assert.equal(reportNumericTotals([{}]).get('quantityMilli'), null);
     assert.equal(reportColumnLayout([{ key: 'quantityMilli', enabled: false }, { key: 'net', enabled: true }])
         .find(column => column.key === 'quantityMilli').enabled, false);
+});
+
+test('OCR accepts common labels for invoice number and purchase date', () => {
+    const { readInvoice } = require('../app/src/main/assets/model');
+    const result = readInvoice('FAKTURA VAT FV/123/2026\nData sprzedaży: 31.07.2026\nSprzedawca\nStacja Paliw');
+    assert.equal(result.number, 'FV/123/2026');
+    assert.equal(result.purchaseDate, '2026-07-31');
+    assert.equal(result.seller, 'Stacja Paliw');
 });

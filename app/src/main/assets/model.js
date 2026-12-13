@@ -141,7 +141,7 @@ function summarize(entries, categories = new Map()) {
 function readInvoice(text) {
     const fields = {};
     const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    const invoice = text.match(/\bfaktura(?:\s+VAT)?\s*(?:nr\.?|numer)\s*[:.]?\s*([\w./-]*\d[\w./-]*)/i);
+    const invoice = text.match(/\bfaktura(?:\s+VAT)?\s*(?:(?:nr\.?|numer)\s*[:.]?\s*)?([\w./-]*\d[\w./-]*)/i);
     if (invoice) fields.number = invoice[1];
 
     const dateFor = label => {
@@ -156,7 +156,8 @@ function readInvoice(text) {
         const date = new Date(result + 'T00:00:00Z');
         return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === result ? result : '';
     };
-    fields.date = dateFor(/data wystawienia/i);
+    fields.date = dateFor(/(?:data wystawienia|wystawiono dnia|wystawiono)/i);
+    fields.purchaseDate = dateFor(/(?:data sprzedaży|data zakupu)/i);
     fields.due = dateFor(/termin (płatności|zapłaty)/i);
 
     for (const [field, label] of [
@@ -179,7 +180,7 @@ function readInvoice(text) {
     }
 
     for (const [field, role] of [['seller', 'sprzedawca'], ['buyer', 'nabywca']]) {
-        const label = new RegExp('^' + role + '\\s*:', 'i');
+        const label = new RegExp('^' + role + '\\s*:?', 'i');
         const index = lines.findIndex(line => label.test(line));
         if (index >= 0) {
             const candidate = lines[index].replace(label, '').trim() || lines[index + 1] || '';

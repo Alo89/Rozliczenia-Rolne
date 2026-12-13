@@ -307,6 +307,8 @@ function openEditor(entry, type = 'other') {
     $('editorTitle').textContent = entry ? 'Edytuj pozycję' : 'Nowa pozycja';
     $('editorError').hidden = true;
     $('ocrStatus').hidden = true;
+    $('ocrDetails').hidden = true;
+    $('ocrText').textContent = '';
     $('deleteEntry').hidden = !entry;
     toggleInvoice();
     editor.showModal();
@@ -326,17 +328,26 @@ window.photoResult = (id, text, message) => {
         Native.discardPhoto();
         return;
     }
+    let filled = 0;
     if (id) {
         photo = id;
+        $('ocrText').textContent = text;
+        $('ocrDetails').hidden = !text.trim();
         recognized = readInvoice(text);
-        for (const name of ['number', 'date', 'due', 'gross', 'net', 'tax']) {
+        for (const name of ['number', 'date', 'purchaseDate', 'due', 'gross', 'net', 'tax']) {
             if (recognized[name] == null || recognized[name] === '') continue;
             if (field(name).value && !(name === 'date' && !editing && field(name).value === localDate())) continue;
             field(name).value = ['gross', 'net', 'tax'].includes(name) ? decimal(recognized[name]) : recognized[name];
+            filled++;
         }
+        const hadParty = field('party').value;
         applyParty();
+        if (!hadParty && field('party').value) filled++;
     }
-    $('ocrStatus').textContent = message || (id ? 'Zdjęcie dodano. Sprawdź odczytane dane przed zapisem.' : '');
+    $('ocrStatus').textContent = message || (id ? (filled
+        ? 'Uzupełniono pól: ' + filled + '. Sprawdź dane przed zapisem.'
+        : text.trim() ? 'Odczytano tekst, ale nie rozpoznano pól faktury. Otwórz odczytany tekst i uzupełnij dane.'
+            : 'Nie udało się odczytać tekstu. Spróbuj wyraźniejszego zdjęcia lub uzupełnij dane ręcznie.') : '');
     $('ocrStatus').hidden = !$('ocrStatus').textContent;
     renderPhoto();
 };
@@ -465,6 +476,8 @@ $('removePhoto').addEventListener('click', () => {
     Native.discardPhoto();
     photo = '';
     $('ocrStatus').hidden = true;
+    $('ocrDetails').hidden = true;
+    $('ocrText').textContent = '';
     renderPhoto();
 });
 field('kind').addEventListener('change', applyParty);
