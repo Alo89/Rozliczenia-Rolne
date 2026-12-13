@@ -362,6 +362,8 @@ const ocrFields = [
 let pendingOcr = null;
 let ocrZoom = 1;
 let ocrDrag = null;
+const templatePointers = new Map();
+let templateGesture = null;
 let ocrSequence = 0;
 let ocrAngle = 0;
 let originalOcrImage = null;
@@ -433,6 +435,9 @@ window.photoResult = (id, text, message, rawLines, image) => {
         $('ocrSuggestions').append(label);
     }
     $('ocrMove').setAttribute('aria-pressed', 'false');
+    $('ocrMoveTemplate').setAttribute('aria-pressed', 'false');
+    templatePointers.clear();
+    templateGesture = null;
     ocrImageArea.classList.remove('moving');
     ocrZoomTo(1);
     renderOcrBoxes();
@@ -469,7 +474,52 @@ function ocrPoint(event) {
     };
 }
 
+function snapshotTemplateGesture() {
+    const points = [...templatePointers.values()];
+    if (!points.length) { templateGesture = null; return; }
+    const a = points[0], b = points[1];
+    templateGesture = {
+        regions: JSON.parse(JSON.stringify(pendingOcr.regions)),
+        center: b ? { x:(a.x + b.x)/2, y:(a.y + b.y)/2 } : a,
+        distance: b ? Math.hypot(a.x-b.x, a.y-b.y) : 0
+    };
+}
+
+function moveTemplateGesture() {
+    if (!templateGesture || !pendingOcr) return;
+    const points = [...templatePointers.values()], a = points[0], b = points[1];
+    if (!a) return;
+    const center = b ? { x:(a.x+b.x)/2, y:(a.y+b.y)/2 } : a;
+    const distance = b ? Math.hypot(a.x-b.x, a.y-b.y) : 0;
+    const scale = b && templateGesture.distance > .005 ? Math.max(.25, Math.min(4, distance/templateGesture.distance)) : 1;
+    const changed = {};
+    for (const [key, r] of Object.entries(templateGesture.regions)) {
+        const next = {
+            x:center.x + (r.x-templateGesture.center.x)*scale,
+            y:center.y + (r.y-templateGesture.center.y)*scale,
+            w:r.w*scale, h:r.h*scale
+        };
+        if (next.x < 0 || next.y < 0 || next.x + next.w > 1 || next.y + next.h > 1) {
+            ocrStatus('Ramki dotarły do krawędzi zdjęcia.');
+            return;
+        }
+        changed[key] = next;
+    }
+    pendingOcr.requests = {};
+    pendingOcr.regions = changed;
+    renderOcrBoxes();
+    ocrStatus('Sprawdź położenie ramek i wybierz „Odczytaj pola”.');
+}
+
 ocrImageArea.addEventListener('pointerdown', event => {
+    if (pendingOcr && $('ocrMoveTemplate').getAttribute('aria-pressed') === 'true') {
+        if (!Object.keys(pendingOcr.regions).length) { ocrStatus('Najpierw zastosuj wzorzec lub zaznacz pola.'); return; }
+        event.preventDefault();
+        templatePointers.set(event.pointerId, ocrPoint(event));
+        ocrImageArea.setPointerCapture(event.pointerId);
+        snapshotTemplateGesture();
+        return;
+    }
     if (!pendingOcr || $('ocrMove').getAttribute('aria-pressed') === 'true' || !event.isPrimary) return;
     event.preventDefault();
     ocrDrag = { start: ocrPoint(event), key: $('ocrField').value, pointer: event.pointerId };
@@ -477,6 +527,12 @@ ocrImageArea.addEventListener('pointerdown', event => {
 });
 
 ocrImageArea.addEventListener('pointermove', event => {
+    if (templatePointers.has(event.pointerId)) {
+        event.preventDefault();
+        templatePointers.set(event.pointerId, ocrPoint(event));
+        moveTemplateGesture();
+        return;
+    }
     if (!ocrDrag || event.pointerId !== ocrDrag.pointer) return;
     const point = ocrPoint(event), start = ocrDrag.start;
     pendingOcr.regions[ocrDrag.key] = { x:Math.min(start.x, point.x), y:Math.min(start.y, point.y),
@@ -485,6 +541,11 @@ ocrImageArea.addEventListener('pointermove', event => {
 });
 
 ocrImageArea.addEventListener('pointerup', event => {
+    if (templatePointers.has(event.pointerId)) {
+        templatePointers.delete(event.pointerId);
+        snapshotTemplateGesture();
+        return;
+    }
     if (!ocrDrag || !pendingOcr || event.pointerId !== ocrDrag.pointer) return;
     const key = ocrDrag.key;
     ocrDrag = null;
@@ -498,7 +559,11 @@ ocrImageArea.addEventListener('pointerup', event => {
     recognizeOcrRegion(key, region);
 
 });
-ocrImageArea.addEventListener('pointercancel', () => { ocrDrag = null; });
+ocrImageArea.addEventListener('pointercancel', event => {
+    ocrDrag = null;
+    templatePointers.delete(event.pointerId);
+    if (pendingOcr) snapshotTemplateGesture();
+});
 
 function recognizeOcrRegion(key, region) {
     const image = $('ocrPreviewImage');
@@ -639,7 +704,18 @@ $('ocrZoomOut').addEventListener('click', () => ocrZoomTo(ocrZoom - .5));
 $('ocrMove').addEventListener('click', () => {
     const moving = $('ocrMove').getAttribute('aria-pressed') !== 'true';
     $('ocrMove').setAttribute('aria-pressed', String(moving));
+    if (moving) $('ocrMoveTemplate').setAttribute('aria-pressed', 'false');
     ocrImageArea.classList.toggle('moving', moving);
+});
+$('ocrMoveTemplate').addEventListener('click', () => {
+    const moving = $('ocrMoveTemplate').getAttribute('aria-pressed') !== 'true';
+    $('ocrMoveTemplate').setAttribute('aria-pressed', String(moving));
+    $('ocrMove').setAttribute('aria-pressed', 'false');
+    ocrImageArea.classList.remove('moving');
+    ocrDrag = null;
+    templatePointers.clear();
+    templateGesture = null;
+    ocrStatus(moving ? 'Przesuń ramki jednym palcem albo zmień rozmiar dwoma palcami.' : 'Wybierz pole i zaznacz jego wartość.');
 });
 $('ocrCancel').addEventListener('click', () => {
     pendingOcr = null;

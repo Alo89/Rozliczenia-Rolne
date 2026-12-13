@@ -193,7 +193,7 @@ function categoryRename(entries, saved, oldKey, name) {
 function invoicesForReport(entries, categories, included = null) {
     return entries.filter(entry => {
         const key = categoryKey(entry.group);
-        return entry.type === 'invoice' && !categories.get(key)?.excludeReport
+        return entry.type === 'invoice' && !!key && categories.has(key) && !categories.get(key).excludeReport
             && (included === null || included.has(key));
     });
 }

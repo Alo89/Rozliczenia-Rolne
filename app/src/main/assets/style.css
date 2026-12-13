@@ -151,7 +151,7 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 .ocr-toolbar label { margin: 2px 0; }
 .ocr-toolbar .actions { align-items: center; margin: 4px 0; }
 .ocr-toolbar button { min-width: 44px; }
-#ocrMove[aria-pressed=true] { background: var(--selected); color: var(--selected-text); font-weight: bold; }
+#ocrMove[aria-pressed=true], #ocrMoveTemplate[aria-pressed=true] { background: var(--selected); color: var(--selected-text); font-weight: bold; }
 .ocr-viewport { width: 100%; height: min(52dvh, 500px); overflow: auto; border: 1px solid var(--line); background: #333; }
 .ocr-image { position: relative; width: 100%; min-width: 100%; line-height: 0; touch-action: none; user-select: none; }
 .ocr-image.moving { touch-action: pan-x pan-y; }

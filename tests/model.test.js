@@ -58,7 +58,7 @@ test('existing groups and newly defined categories apply independent exclusions'
     assert.deepEqual([total.income, total.expense, total.balance], [300, 500, -200]);
     assert.deepEqual(total.groups.get('Nasiona'), { income: 0, expense: 100 });
     assert.equal(total.groups.has('Nawozy'), false);
-    assert.deepEqual(invoicesForReport(entries, catalog).map(entry => entry.id), ['legacy', 'report-only', 'individual']);
+    assert.deepEqual(invoicesForReport(entries, catalog).map(entry => entry.id), ['legacy', 'report-only']);
     assert.equal(entries.length, 5);
 });
 
@@ -198,4 +198,19 @@ test('template recommendation requires matching seller or multiple unique anchor
     assert.equal(suggestInvoiceTemplate([template],lines,text.replace('123-456-78-90','987-654-32-10')),null);
     assert.equal(suggestInvoiceTemplate([template,{...template,name:'Druga'}],lines,text).strong,false);
     assert.equal(suggestInvoiceTemplate([{name:'Stary',regions:template.regions}],lines,text),null);
+});
+
+test('invoice report omits entries without an enabled category', () => {
+    const { categoryCatalog, invoicesForReport } = require('../app/src/main/assets/model');
+    const rows = [
+        { id:'a',type:'invoice',group:'Paliwo' }, { id:'b',type:'invoice',group:'Oleje' },
+        { id:'c',type:'invoice',group:'Prywatne' }, { id:'d',type:'invoice',group:'' },
+        { id:'e',type:'invoice' }, { id:'f',type:'other',group:'Paliwo' }
+    ];
+    const catalog = categoryCatalog(rows, [{name:'Paliwo',excludeReport:false},
+        {name:'Oleje',excludeReport:false},{name:'Prywatne',excludeReport:true}]);
+    assert.deepEqual(invoicesForReport(rows,catalog).map(row=>row.id),['a','b']);
+    catalog.get('oleje').excludeReport = true;
+    catalog.get('prywatne').excludeReport = false;
+    assert.deepEqual(invoicesForReport(rows,catalog).map(row=>row.id),['a','c']);
 });
