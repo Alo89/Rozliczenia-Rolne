@@ -148,6 +148,26 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void recognizeRegion(String base64, String requestId) {
+            files.execute(() -> {
+                try {
+                    byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+                    if (bitmap == null) throw new IOException("Nie udało się odczytać fragmentu");
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) { bitmap.recycle(); return; }
+                        if (recognizer == null) recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                                .addOnSuccessListener(result -> callWeb("ocrRegionResult", requestId, result.getText(), ""))
+                                .addOnFailureListener(error -> callWeb("ocrRegionResult", requestId, "", "Nie udało się odczytać zaznaczenia."))
+                                .addOnCompleteListener(result -> bitmap.recycle());
+                    });
+                } catch (Exception e) {
+                    callWeb("ocrRegionResult", requestId, "", "Nie udało się otworzyć zaznaczenia.");
+                }
+            });
+        }
+
         @JavascriptInterface public void viewPhoto(String id) {
             runOnUiThread(() -> {
                 try {

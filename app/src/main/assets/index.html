@@ -137,9 +137,21 @@
   </form>
 </dialog>
 <dialog id="ocrPreview" aria-labelledby="ocrPreviewTitle">
-  <div class="heading"><h2 id="ocrPreviewTitle">Sprawdź dane faktury</h2></div>
-  <p class="muted">Kolory wskazują znalezione fragmenty. Sprawdź i popraw proponowane dane.</p>
-  <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury"><div id="ocrBoxes"></div></div>
+  <div class="heading"><h2 id="ocrPreviewTitle">Odczyt faktury</h2></div>
+  <p>Wybierz pole, powiększ zdjęcie i przeciągnij palcem po wartości. Zaznaczaj wartości osobno dla każdego pola.</p>
+  <div class="ocr-toolbar">
+    <label>Pole do odczytu<select id="ocrField"></select></label>
+    <div class="actions">
+      <button id="ocrZoomOut" type="button" aria-label="Pomniejsz zdjęcie">−</button>
+      <span id="ocrZoomLabel">100%</span>
+      <button id="ocrZoomIn" type="button" aria-label="Powiększ zdjęcie">+</button>
+      <button id="ocrMove" type="button" aria-pressed="false">Przesuwaj zdjęcie</button>
+    </div>
+  </div>
+  <div id="ocrViewport" class="ocr-viewport">
+    <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury" draggable="false"><div id="ocrBoxes"></div></div>
+  </div>
+  <p id="ocrRegionStatus" role="status" class="muted"></p>
   <div id="ocrSuggestions" class="stack"></div>
   <div class="heading"><button id="ocrCancel" type="button">Anuluj zdjęcie</button><button id="ocrApply" class="primary" type="button">Zastosuj dane</button></div>
 </dialog>

@@ -144,10 +144,19 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 #ocrDetails summary { cursor: pointer; font-weight: 650; }
 #ocrText { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--surface); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 
-#ocrPreview { width: min(96vw, 600px); }
-.ocr-image { position: relative; margin: 12px 0; line-height: 0; }
+
+#ocrPreview { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; padding: 12px; }
+#ocrPreview > p { font-size: .88rem; margin-bottom: 6px; }
+.ocr-toolbar { position: sticky; top: 0; z-index: 3; background: var(--surface); padding-bottom: 6px; }
+.ocr-toolbar label { margin: 2px 0; }
+.ocr-toolbar .actions { align-items: center; margin: 4px 0; }
+.ocr-toolbar button { min-width: 44px; }
+#ocrMove[aria-pressed=true] { background: var(--selected); color: var(--selected-text); font-weight: bold; }
+.ocr-viewport { width: 100%; height: min(52dvh, 500px); overflow: auto; border: 1px solid var(--line); background: #333; }
+.ocr-image { position: relative; width: 100%; min-width: 100%; line-height: 0; touch-action: none; user-select: none; }
+.ocr-image.moving { touch-action: pan-x pan-y; }
 .ocr-image img { display: block; width: 100%; height: auto; }
 #ocrBoxes { position: absolute; inset: 0; pointer-events: none; }
-.ocr-box { position: absolute; border: 2px solid var(--box-color); background: color-mix(in srgb, var(--box-color) 20%, transparent); }
+.ocr-box { position: absolute; border: 2px solid var(--box-color); background: #ffffff33; }
 .ocr-suggestion { border-left: 5px solid var(--box-color); padding-left: 8px; }
 #ocrPreview .heading:last-child { margin: 12px 0 0; }

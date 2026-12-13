@@ -353,78 +353,195 @@ function applyPhotoResult(id, text, message) {
 };
 
 const ocrFields = [
-    { key: 'number', label: 'Numer faktury', color: '#e32b39', pattern: /faktura|numer|\bnr\b/i },
-    { key: 'date', label: 'Data wystawienia', color: '#125fe0', pattern: /wystaw/i },
-    { key: 'purchaseDate', label: 'Data zakupu', color: '#8a32c7', pattern: /sprzedaży|zakupu/i },
-    { key: 'due', label: 'Termin płatności', color: '#d97400', pattern: /termin.*(?:płatności|zapłaty)/i },
-    { key: 'gross', label: 'Brutto', color: '#058544', pattern: /brutto|do zapłaty/i },
-    { key: 'net', label: 'Netto', color: '#007b83', pattern: /netto/i },
-    { key: 'tax', label: 'VAT', color: '#be0086', pattern: /kwota VAT|razem VAT/i },
-    { key: 'party', label: 'Kontrahent', color: '#795548', pattern: /sprzedawca|nabywca/i }
+    { key: 'number', label: 'Numer faktury', color: '#e32b39' },
+    { key: 'date', label: 'Data wystawienia', color: '#125fe0' },
+    { key: 'purchaseDate', label: 'Data zakupu', color: '#8a32c7' },
+    { key: 'due', label: 'Termin płatności', color: '#d97400' },
+    { key: 'party', label: 'Kontrahent', color: '#795548' },
+    { key: 'quantity', label: 'Ilość (l)', color: '#7c45bb' },
+    { key: 'net', label: 'Netto (PLN)', color: '#007b83' },
+    { key: 'tax', label: 'VAT (PLN)', color: '#be0086' },
+    { key: 'gross', label: 'Brutto (PLN)', color: '#058544' },
+    { key: 'note', label: 'Opis', color: '#96621c' }
 ];
 let pendingOcr = null;
+let ocrZoom = 1;
+let ocrDrag = null;
+let ocrSequence = 0;
+const ocrImageArea = document.querySelector('.ocr-image');
+
+function ocrStatus(message) {
+    $('ocrRegionStatus').textContent = message;
+}
+
+function ocrZoomTo(value) {
+    ocrZoom = Math.max(1, Math.min(4, value));
+    ocrImageArea.style.width = (ocrZoom * 100) + '%';
+    $('ocrZoomLabel').textContent = Math.round(ocrZoom * 100) + '%';
+}
+
+function renderOcrBoxes() {
+    $('ocrBoxes').replaceChildren();
+    if (!pendingOcr) return;
+    for (const [key, region] of Object.entries(pendingOcr.regions)) {
+        const spec = ocrFields.find(item => item.key === key);
+        const box = element('div', '', 'ocr-box');
+        box.style.setProperty('--box-color', spec.color);
+        for (const [name, value] of Object.entries({left:region.x, top:region.y, width:region.w, height:region.h})) {
+            box.style[name] = (value * 100) + '%';
+        }
+        $('ocrBoxes').append(box);
+    }
+}
 
 window.photoResult = (id, text, message, rawLines, image) => {
-    if (!id || !rawLines || !image || !editor.open) {
+    if (!id || !image || !editor.open) {
         applyPhotoResult(id, text, message);
         return;
     }
-    let lines;
-    try { lines = JSON.parse(rawLines); } catch { applyPhotoResult(id, text, message); return; }
     reading = false;
     renderPhoto();
     const parsed = readInvoice(text);
     const party = field('kind').value === 'income' ? parsed.buyer : parsed.seller;
-    pendingOcr = { id, text, message, values: { ...parsed, party } };
+    pendingOcr = { id, text, message, regions: {}, requests: {}, edited: new Set() };
     $('ocrPreviewImage').src = 'data:image/jpeg;base64,' + image;
-    $('ocrBoxes').replaceChildren();
+    $('ocrField').replaceChildren();
     $('ocrSuggestions').replaceChildren();
     for (const spec of ocrFields) {
-        const value = pendingOcr.values[spec.key];
-        if (value == null || value === '') continue;
-        const matchingLine = lines.find(line => spec.pattern.test(line.text));
-        if (matchingLine && [matchingLine.x, matchingLine.y, matchingLine.w, matchingLine.h].every(Number.isFinite)) {
-            const box = element('div', '', 'ocr-box');
-            box.style.setProperty('--box-color', spec.color);
-            for (const [css, key] of [['left','x'], ['top','y'], ['width','w'], ['height','h']]) {
-                box.style[css] = Math.max(0, Math.min(1, matchingLine[key])) * 100 + '%';
-            }
-            $('ocrBoxes').append(box);
-        }
+        $('ocrField').append(new Option(spec.label, spec.key));
         const label = element('label', spec.label, 'ocr-suggestion');
         label.style.setProperty('--box-color', spec.color);
         const input = document.createElement('input');
-        input.value = ['net','tax','gross'].includes(spec.key) ? decimal(value) : value;
+        const proposed = spec.key === 'party' ? party : parsed[spec.key];
+        const existing = field(spec.key).value;
+        const keepExisting = existing && !(spec.key === 'date' && !editing && existing === localDate());
+        input.value = keepExisting ? existing : proposed == null ? '' : ['net', 'tax', 'gross'].includes(spec.key) ? decimal(proposed) : proposed;
         input.dataset.ocrKey = spec.key;
+        input.autocomplete = 'off';
+        input.addEventListener('input', () => {
+            if (pendingOcr) {
+                pendingOcr.edited.add(spec.key);
+                delete pendingOcr.requests[spec.key];
+            }
+        });
         label.append(input);
         $('ocrSuggestions').append(label);
     }
-    if (!$('ocrSuggestions').childElementCount) {
-        $('ocrSuggestions').append(element('p', 'Nie rozpoznano pól. Uzupełnij dane w formularzu.', 'muted'));
-    }
+    $('ocrMove').setAttribute('aria-pressed', 'false');
+    ocrImageArea.classList.remove('moving');
+    ocrZoomTo(1);
+    renderOcrBoxes();
+    ocrStatus('Wybierz pole i zaznacz jego wartość na zdjęciu.');
     $('ocrPreview').showModal();
 };
 
+function ocrPoint(event) {
+    const rect = ocrImageArea.getBoundingClientRect();
+    return {
+        x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+    };
+}
+
+ocrImageArea.addEventListener('pointerdown', event => {
+    if (!pendingOcr || $('ocrMove').getAttribute('aria-pressed') === 'true' || !event.isPrimary) return;
+    event.preventDefault();
+    ocrDrag = { start: ocrPoint(event), key: $('ocrField').value, pointer: event.pointerId };
+    ocrImageArea.setPointerCapture(event.pointerId);
+});
+
+ocrImageArea.addEventListener('pointermove', event => {
+    if (!ocrDrag || event.pointerId !== ocrDrag.pointer) return;
+    const point = ocrPoint(event), start = ocrDrag.start;
+    pendingOcr.regions[ocrDrag.key] = { x:Math.min(start.x, point.x), y:Math.min(start.y, point.y),
+        w:Math.abs(start.x - point.x), h:Math.abs(start.y - point.y) };
+    renderOcrBoxes();
+});
+
+ocrImageArea.addEventListener('pointerup', event => {
+    if (!ocrDrag || !pendingOcr || event.pointerId !== ocrDrag.pointer) return;
+    const key = ocrDrag.key;
+    ocrDrag = null;
+    const region = pendingOcr.regions[key];
+    if (!region || region.w < .005 || region.h < .005) {
+        delete pendingOcr.regions[key];
+        renderOcrBoxes();
+        ocrStatus('Zaznacz większy obszar z wartością.');
+        return;
+    }
+    const image = $('ocrPreviewImage');
+    const canvas = document.createElement('canvas');
+    const left = Math.floor(region.x * image.naturalWidth), top = Math.floor(region.y * image.naturalHeight);
+    canvas.width = Math.max(1, Math.min(image.naturalWidth - left, Math.ceil(region.w * image.naturalWidth)));
+    canvas.height = Math.max(1, Math.min(image.naturalHeight - top, Math.ceil(region.h * image.naturalHeight)));
+    canvas.getContext('2d').drawImage(image, left, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+    const requestId = String(++ocrSequence);
+    pendingOcr.requests[key] = requestId;
+    ocrStatus('Odczytywanie zaznaczonego fragmentu…');
+    Native.recognizeRegion(canvas.toDataURL('image/jpeg', .9).split(',')[1], requestId);
+});
+ocrImageArea.addEventListener('pointercancel', () => { ocrDrag = null; });
+
+window.ocrRegionResult = (requestId, text, error) => {
+    if (!pendingOcr) return;
+    const key = Object.keys(pendingOcr.requests).find(name => pendingOcr.requests[name] === requestId);
+    if (!key) return;
+    delete pendingOcr.requests[key];
+    const value = text.trim().replace(/\s*\n\s*/g, ' ');
+    if (value) {
+        const input = $('ocrSuggestions').querySelector('[data-ocr-key="' + key + '"]');
+        input.value = value;
+        pendingOcr.edited.add(key);
+        ocrStatus('Odczytano fragment. Sprawdź i popraw wartość w polu ' + ocrFields.find(item => item.key === key).label + '.');
+    } else ocrStatus(error || 'Nie odczytano tekstu. Zaznacz ponownie lub wpisz wartość ręcznie.');
+};
+
+$('ocrZoomIn').addEventListener('click', () => ocrZoomTo(ocrZoom + .5));
+$('ocrZoomOut').addEventListener('click', () => ocrZoomTo(ocrZoom - .5));
+$('ocrMove').addEventListener('click', () => {
+    const moving = $('ocrMove').getAttribute('aria-pressed') !== 'true';
+    $('ocrMove').setAttribute('aria-pressed', String(moving));
+    ocrImageArea.classList.toggle('moving', moving);
+});
 $('ocrCancel').addEventListener('click', () => {
     pendingOcr = null;
     Native.discardPhoto();
     $('ocrPreview').close();
 });
-$('ocrPreview').addEventListener('cancel', event => {
-    event.preventDefault();
-    $('ocrCancel').click();
-});
+$('ocrPreview').addEventListener('cancel', event => { event.preventDefault(); $('ocrCancel').click(); });
 $('ocrApply').addEventListener('click', () => {
     if (!pendingOcr) return;
+    if (Object.keys(pendingOcr.requests).length) {
+        ocrStatus('Poczekaj na zakończenie odczytu zaznaczenia.');
+        return;
+    }
+    const inputs = [...$('ocrSuggestions').querySelectorAll('input')];
+    for (const input of inputs) {
+        const value = input.value.trim(), key = input.dataset.ocrKey;
+        if (!value) continue;
+        if (['date','purchaseDate','due'].includes(key)) {
+            const match = value.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+            if (match) input.value = match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0');
+            const date = new Date(input.value + 'T00:00:00Z');
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(input.value) || Number.isNaN(date.valueOf()) || date.toISOString().slice(0,10) !== input.value) {
+                ocrStatus('Popraw datę w polu ' + ocrFields.find(item => item.key === key).label + '.');
+                input.focus();
+                return;
+            }
+        }
+        if (['net','tax','gross'].includes(key) && moneyToCents(value) === null || key === 'quantity' && litersToMilliliters(value) === null) {
+            ocrStatus('Popraw liczbę w polu ' + ocrFields.find(item => item.key === key).label + '.');
+            input.focus();
+            return;
+        }
+    }
     photo = pendingOcr.id;
     $('ocrText').textContent = pendingOcr.text;
     $('ocrDetails').hidden = !pendingOcr.text.trim();
-    for (const input of $('ocrSuggestions').querySelectorAll('input')) {
+    for (const input of inputs) {
         const target = field(input.dataset.ocrKey);
-        if (!target) continue;
-        if (!target.value || (input.dataset.ocrKey === 'date' && !editing && target.value === localDate())) {
-            target.value = input.value.trim();
-        }
+        if (!target || !input.value.trim()) continue;
+        if (pendingOcr.edited.has(input.dataset.ocrKey) || !target.value || (input.dataset.ocrKey === 'date' && !editing && target.value === localDate())) target.value = input.value.trim();
     }
     $('ocrStatus').textContent = 'Sprawdź dane faktury przed zapisem.';
     $('ocrStatus').hidden = false;
