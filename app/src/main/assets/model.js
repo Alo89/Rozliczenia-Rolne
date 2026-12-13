@@ -86,6 +86,55 @@ function reportNumericTotals(entries) {
     return totals;
 }
 
+const anchorPatterns = [
+    ['issue', /data\s+wystawienia/i],
+    ['sale', /data\s+(?:sprzedaży|sprzedazy|zakupu)/i],
+    ['seller', /\bsprzedawca\b/i],
+    ['buyer', /\bnabywca\b/i],
+    ['gross', /(?:razem|wartość|wartosc)\s+brutto|do\s+zapłaty|do\s+zaplaty/i],
+    ['net', /(?:razem|wartość|wartosc)\s+netto/i]
+];
+
+function invoiceAnchors(lines) {
+    const anchors = [];
+    for (const [key, pattern] of anchorPatterns) {
+        const matches = lines.filter(line => typeof line.text === 'string' && pattern.test(line.text) &&
+            [line.x, line.y, line.w, line.h].every(Number.isFinite));
+        if (matches.length === 1) {
+            const line = matches[0];
+            anchors.push({ key, x: line.x + line.w / 2, y: line.y + line.h / 2 });
+        }
+    }
+    return anchors;
+}
+
+function fitInvoiceTemplate(template, current) {
+    const pairs = (Array.isArray(template.anchors) ? template.anchors : []).flatMap(anchor => {
+        const match = current.find(item => item.key === anchor.key);
+        return match && [anchor.x, anchor.y, match.x, match.y].every(Number.isFinite)
+            ? [{ old: anchor, current: match }] : [];
+    });
+    if (!pairs.length) return { regions: JSON.parse(JSON.stringify(template.regions)), matches: 0 };
+    const mean = (items, side, axis) => items.reduce((sum, item) => sum + item[side][axis], 0) / items.length;
+    const ox = mean(pairs, 'old', 'x'), oy = mean(pairs, 'old', 'y');
+    const nx = mean(pairs, 'current', 'x'), ny = mean(pairs, 'current', 'y');
+    let numerator = 0, denominator = 0;
+    for (const pair of pairs) {
+        numerator += (pair.old.x - ox) * (pair.current.x - nx) + (pair.old.y - oy) * (pair.current.y - ny);
+        denominator += (pair.old.x - ox) ** 2 + (pair.old.y - oy) ** 2;
+    }
+    const scale = denominator > .0025 ? Math.max(.5, Math.min(2, numerator / denominator)) : 1;
+    const regions = {};
+    for (const [key, region] of Object.entries(template.regions)) {
+        const x = nx + (region.x - ox) * scale, y = ny + (region.y - oy) * scale;
+        const w = region.w * scale, h = region.h * scale;
+        const left = Math.max(0, Math.min(1, x)), top = Math.max(0, Math.min(1, y));
+        const right = Math.max(0, Math.min(1, x + w)), bottom = Math.max(0, Math.min(1, y + h));
+        if (right > left && bottom > top) regions[key] = { x: left, y: top, w: right - left, h: bottom - top };
+    }
+    return { regions, matches: pairs.length };
+}
+
 function categoryKey(name) {
     return (name || '').trim().normalize('NFC').toLocaleLowerCase('pl');
 }
@@ -190,4 +239,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters, invoiceAnchors, fitInvoiceTemplate };

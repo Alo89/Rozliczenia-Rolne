@@ -168,3 +168,17 @@ test('OCR accepts common labels for invoice number and purchase date', () => {
     assert.equal(result.purchaseDate, '2026-07-31');
     assert.equal(result.seller, 'Stacja Paliw');
 });
+
+test('invoice templates align using stable OCR labels and preserve legacy templates', () => {
+    const { invoiceAnchors, fitInvoiceTemplate } = require('../app/src/main/assets/model');
+    const source = [{text:'Data wystawienia',x:.1,y:.1,w:.2,h:.05},
+        {text:'Sprzedawca',x:.1,y:.5,w:.2,h:.05}];
+    const moved = source.map(line => ({...line,x:line.x+.1,y:line.y+.05}));
+    const template = {regions:{number:{x:.3,y:.2,w:.1,h:.05}},anchors:invoiceAnchors(source)};
+    const result = fitInvoiceTemplate(template, invoiceAnchors(moved));
+    assert.equal(result.matches,2);
+    assert.ok(Math.abs(result.regions.number.x - .4) < 1e-8);
+    assert.ok(Math.abs(result.regions.number.y - .25) < 1e-8);
+    assert.deepEqual(fitInvoiceTemplate({regions:template.regions},[]),{regions:template.regions,matches:0});
+    assert.equal(invoiceAnchors([...source,source[0]]).some(anchor => anchor.key === 'issue'),false);
+});

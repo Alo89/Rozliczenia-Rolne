@@ -157,8 +157,17 @@
       <button id="ocrUseTemplate" type="button">Zastosuj wzorzec</button>
       <button id="ocrSaveTemplate" type="button">Zapisz wzorzec</button>
       <button id="ocrDeleteTemplate" type="button">Usuń wzorzec</button>
+      <button id="ocrReadTemplate" type="button">Odczytaj pola</button>
     </div>
-    <p class="muted">Przed użyciem wzorca ustaw zdjęcie podobnie jak we wzorcu. Sprawdź ramki i odczytane wartości.</p>
+    <p class="muted">Zastosuj wzorzec, sprawdź ramki i dopasuj je strzałkami. Następnie wybierz „Odczytaj pola”.</p>
+    <div class="actions">
+      <button id="ocrShiftLeft" type="button" aria-label="Przesuń ramki w lewo">←</button>
+      <button id="ocrShiftUp" type="button" aria-label="Przesuń ramki w górę">↑</button>
+      <button id="ocrShiftDown" type="button" aria-label="Przesuń ramki w dół">↓</button>
+      <button id="ocrShiftRight" type="button" aria-label="Przesuń ramki w prawo">→</button>
+      <button id="ocrShrink" type="button" aria-label="Zmniejsz rozstaw ramek">−</button>
+      <button id="ocrGrow" type="button" aria-label="Zwiększ rozstaw ramek">+</button>
+    </div>
   </div>
   <div id="ocrViewport" class="ocr-viewport">
     <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury" draggable="false"><div id="ocrBoxes"></div></div>

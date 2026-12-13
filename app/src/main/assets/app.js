@@ -405,7 +405,10 @@ window.photoResult = (id, text, message, rawLines, image) => {
     renderPhoto();
     const parsed = readInvoice(text);
     const party = field('kind').value === 'income' ? parsed.buyer : parsed.seller;
-    pendingOcr = { id, text, message, regions: {}, requests: {}, edited: new Set() };
+    let lines = [];
+    try { lines = JSON.parse(rawLines || '[]'); } catch { lines = []; }
+    if (!Array.isArray(lines)) lines = [];
+    pendingOcr = { id, text, message, lines, regions: {}, requests: {}, edited: new Set() };
     originalOcrImage = new Image();
     originalOcrImage.src = 'data:image/jpeg;base64,' + image;
     $('ocrPreviewImage').src = originalOcrImage.src;
@@ -516,7 +519,7 @@ $('ocrSaveTemplate').addEventListener('click', () => {
         ocrStatus('Wzorzec o tej nazwie już istnieje.');
         return;
     }
-    const template = { name: trimmed, regions: JSON.parse(JSON.stringify(pendingOcr.regions)) };
+    const template = { name: trimmed, regions: JSON.parse(JSON.stringify(pendingOcr.regions)), anchors: invoiceAnchors(pendingOcr.lines) };
     if (changeSettings({ ocrTemplates: [...ocrTemplates(), template] })) {
         renderOcrTemplates(trimmed);
         ocrStatus('Wzorzec zapisany. Przy kolejnym zdjęciu wybierz go i zastosuj.');
@@ -527,16 +530,44 @@ $('ocrUseTemplate').addEventListener('click', () => {
     const template = ocrTemplates().find(item => item.name === $('ocrTemplate').value);
     if (!pendingOcr || !template) { ocrStatus('Wybierz zapisany wzorzec.'); return; }
     if (!$('ocrPreviewImage').complete || !$('ocrPreviewImage').naturalWidth) { ocrStatus('Poczekaj na załadowanie zdjęcia.'); return; }
-    pendingOcr.requests = {};
-    pendingOcr.regions = JSON.parse(JSON.stringify(template.regions));
+    if (Object.keys(pendingOcr.requests).length) { ocrStatus('Poczekaj na zakończenie odczytu.'); return; }
+    const match = fitInvoiceTemplate(template, invoiceAnchors(pendingOcr.lines));
+    pendingOcr.regions = match.regions;
     renderOcrBoxes();
+    ocrStatus(match.matches ? 'Dopasowano według znalezionych opisów: ' + match.matches + '. Sprawdź ramki i wybierz „Odczytaj pola”.'
+        : 'Brak punktów dopasowania. Ustaw ramki ręcznie i wybierz „Odczytaj pola”.');
+
+});
+
+$('ocrReadTemplate').addEventListener('click', () => {
+    if (!pendingOcr || !Object.keys(pendingOcr.regions).length) { ocrStatus('Najpierw zastosuj wzorzec lub zaznacz pola.'); return; }
+    if (!$('ocrPreviewImage').complete || !$('ocrPreviewImage').naturalWidth) { ocrStatus('Poczekaj na załadowanie zdjęcia.'); return; }
     for (const [key, region] of Object.entries(pendingOcr.regions)) {
         if (ocrFields.some(field => field.key === key) && region.x >= 0 && region.y >= 0 &&
-            region.w > 0 && region.h > 0 && region.x + region.w <= 1.001 && region.y + region.h <= 1.001) {
-            recognizeOcrRegion(key, region);
-        }
+            region.w > 0 && region.h > 0 && region.x + region.w <= 1.001 && region.y + region.h <= 1.001) recognizeOcrRegion(key, region);
     }
 });
+
+function moveOcrTemplate(dx, dy, scale = 1) {
+    if (!pendingOcr || !Object.keys(pendingOcr.regions).length) { ocrStatus('Najpierw zastosuj wzorzec.'); return; }
+    const changed = {};
+    for (const [key, r] of Object.entries(pendingOcr.regions)) {
+        const next = { x: .5 + (r.x - .5) * scale + dx, y: .5 + (r.y - .5) * scale + dy, w: r.w * scale, h: r.h * scale };
+        if (next.x < 0 || next.y < 0 || next.x + next.w > 1 || next.y + next.h > 1) {
+            ocrStatus('Ramki dotarły do krawędzi zdjęcia.');
+            return;
+        }
+        changed[key] = next;
+    }
+    pendingOcr.requests = {};
+    pendingOcr.regions = changed;
+    renderOcrBoxes();
+    ocrStatus('Sprawdź położenie ramek i wybierz „Odczytaj pola”.');
+}
+for (const [id, dx, dy, scale] of [
+    ['ocrShiftLeft',-.01,0,1], ['ocrShiftRight',.01,0,1], ['ocrShiftUp',0,-.01,1],
+    ['ocrShiftDown',0,.01,1], ['ocrShrink',0,0,.98], ['ocrGrow',0,0,1.02]
+]) $(id).addEventListener('click', () => moveOcrTemplate(dx, dy, scale));
 
 $('ocrDeleteTemplate').addEventListener('click', () => {
     const name = $('ocrTemplate').value;
@@ -564,6 +595,7 @@ function rotateOcrPhoto(delta) {
     ocrAngle = angle;
     $('ocrAngle').textContent = angle + '°';
     pendingOcr.regions = {};
+    pendingOcr.lines = [];
     renderOcrBoxes();
     ocrStatus('Zdjęcie obrócone. Zaznacz pola lub zastosuj wzorzec.');
 }
