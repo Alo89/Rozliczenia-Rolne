@@ -368,6 +368,8 @@ let pendingOcr = null;
 let ocrZoom = 1;
 let ocrDrag = null;
 let ocrSequence = 0;
+let ocrAngle = 0;
+let originalOcrImage = null;
 const ocrImageArea = document.querySelector('.ocr-image');
 
 function ocrStatus(message) {
@@ -404,7 +406,12 @@ window.photoResult = (id, text, message, rawLines, image) => {
     const parsed = readInvoice(text);
     const party = field('kind').value === 'income' ? parsed.buyer : parsed.seller;
     pendingOcr = { id, text, message, regions: {}, requests: {}, edited: new Set() };
-    $('ocrPreviewImage').src = 'data:image/jpeg;base64,' + image;
+    originalOcrImage = new Image();
+    originalOcrImage.src = 'data:image/jpeg;base64,' + image;
+    $('ocrPreviewImage').src = originalOcrImage.src;
+    ocrAngle = 0;
+    $('ocrAngle').textContent = '0°';
+    renderOcrTemplates();
     $('ocrField').replaceChildren();
     $('ocrSuggestions').replaceChildren();
     for (const spec of ocrFields) {
@@ -469,6 +476,12 @@ ocrImageArea.addEventListener('pointerup', event => {
         ocrStatus('Zaznacz większy obszar z wartością.');
         return;
     }
+    recognizeOcrRegion(key, region);
+
+});
+ocrImageArea.addEventListener('pointercancel', () => { ocrDrag = null; });
+
+function recognizeOcrRegion(key, region) {
     const image = $('ocrPreviewImage');
     const canvas = document.createElement('canvas');
     const left = Math.floor(region.x * image.naturalWidth), top = Math.floor(region.y * image.naturalHeight);
@@ -477,10 +490,86 @@ ocrImageArea.addEventListener('pointerup', event => {
     canvas.getContext('2d').drawImage(image, left, top, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
     const requestId = String(++ocrSequence);
     pendingOcr.requests[key] = requestId;
-    ocrStatus('Odczytywanie zaznaczonego fragmentu…');
+    ocrStatus('Odczytywanie zaznaczonych fragmentów…');
     Native.recognizeRegion(canvas.toDataURL('image/jpeg', .9).split(',')[1], requestId);
+}
+
+function ocrTemplates() {
+    return Array.isArray(settings.ocrTemplates) ? settings.ocrTemplates : [];
+}
+
+function renderOcrTemplates(selected = '') {
+    $('ocrTemplate').replaceChildren(new Option('Bez wzorca', ''), ...ocrTemplates().map(template => new Option(template.name, template.name)));
+    $('ocrTemplate').value = selected;
+}
+
+$('ocrSaveTemplate').addEventListener('click', () => {
+    if (!pendingOcr || !Object.keys(pendingOcr.regions).length) {
+        ocrStatus('Zaznacz przynajmniej jedno pole, zanim zapiszesz wzorzec.');
+        return;
+    }
+    const name = prompt('Nazwa wzorca faktury');
+    if (name === null) return;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.length > 80) { ocrStatus('Podaj nazwę wzorca (maksymalnie 80 znaków).'); return; }
+    if (ocrTemplates().some(template => template.name.toLocaleLowerCase('pl') === trimmed.toLocaleLowerCase('pl'))) {
+        ocrStatus('Wzorzec o tej nazwie już istnieje.');
+        return;
+    }
+    const template = { name: trimmed, regions: JSON.parse(JSON.stringify(pendingOcr.regions)) };
+    if (changeSettings({ ocrTemplates: [...ocrTemplates(), template] })) {
+        renderOcrTemplates(trimmed);
+        ocrStatus('Wzorzec zapisany. Przy kolejnym zdjęciu wybierz go i zastosuj.');
+    } else ocrStatus('Nie udało się zapisać wzorca.');
 });
-ocrImageArea.addEventListener('pointercancel', () => { ocrDrag = null; });
+
+$('ocrUseTemplate').addEventListener('click', () => {
+    const template = ocrTemplates().find(item => item.name === $('ocrTemplate').value);
+    if (!pendingOcr || !template) { ocrStatus('Wybierz zapisany wzorzec.'); return; }
+    if (!$('ocrPreviewImage').complete || !$('ocrPreviewImage').naturalWidth) { ocrStatus('Poczekaj na załadowanie zdjęcia.'); return; }
+    pendingOcr.requests = {};
+    pendingOcr.regions = JSON.parse(JSON.stringify(template.regions));
+    renderOcrBoxes();
+    for (const [key, region] of Object.entries(pendingOcr.regions)) {
+        if (ocrFields.some(field => field.key === key) && region.x >= 0 && region.y >= 0 &&
+            region.w > 0 && region.h > 0 && region.x + region.w <= 1.001 && region.y + region.h <= 1.001) {
+            recognizeOcrRegion(key, region);
+        }
+    }
+});
+
+$('ocrDeleteTemplate').addEventListener('click', () => {
+    const name = $('ocrTemplate').value;
+    if (!name || !confirm('Usunąć wzorzec „' + name + '”?')) return;
+    if (changeSettings({ ocrTemplates: ocrTemplates().filter(template => template.name !== name) })) {
+        renderOcrTemplates();
+        ocrStatus('Wzorzec usunięty.');
+    } else ocrStatus('Nie udało się usunąć wzorca.');
+});
+
+function rotateOcrPhoto(delta) {
+    if (!pendingOcr || !originalOcrImage || !originalOcrImage.complete || !originalOcrImage.naturalWidth) return;
+    if (Object.keys(pendingOcr.requests).length) { ocrStatus('Poczekaj na zakończenie odczytu.'); return; }
+    const angle = Math.max(-15, Math.min(15, ocrAngle + delta));
+    const canvas = document.createElement('canvas');
+    canvas.width = originalOcrImage.naturalWidth;
+    canvas.height = originalOcrImage.naturalHeight;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate(angle * Math.PI / 180);
+    context.drawImage(originalOcrImage, -canvas.width / 2, -canvas.height / 2);
+    $('ocrPreviewImage').src = canvas.toDataURL('image/jpeg', .92);
+    ocrAngle = angle;
+    $('ocrAngle').textContent = angle + '°';
+    pendingOcr.regions = {};
+    renderOcrBoxes();
+    ocrStatus('Zdjęcie obrócone. Zaznacz pola lub zastosuj wzorzec.');
+}
+
+$('ocrRotateLeft').addEventListener('click', () => rotateOcrPhoto(-1));
+$('ocrRotateRight').addEventListener('click', () => rotateOcrPhoto(1));
 
 window.ocrRegionResult = (requestId, text, error) => {
     if (!pendingOcr) return;

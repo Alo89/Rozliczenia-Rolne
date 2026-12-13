@@ -145,8 +145,20 @@
       <button id="ocrZoomOut" type="button" aria-label="Pomniejsz zdjęcie">−</button>
       <span id="ocrZoomLabel">100%</span>
       <button id="ocrZoomIn" type="button" aria-label="Powiększ zdjęcie">+</button>
+      <button id="ocrRotateLeft" type="button" aria-label="Obróć w lewo">↶ 1°</button>
+      <span id="ocrAngle">0°</span>
+      <button id="ocrRotateRight" type="button" aria-label="Obróć w prawo">↷ 1°</button>
       <button id="ocrMove" type="button" aria-pressed="false">Przesuwaj zdjęcie</button>
     </div>
+  </div>
+  <div class="ocr-template">
+    <label>Wzorzec faktury<select id="ocrTemplate"><option value="">Bez wzorca</option></select></label>
+    <div class="actions">
+      <button id="ocrUseTemplate" type="button">Zastosuj wzorzec</button>
+      <button id="ocrSaveTemplate" type="button">Zapisz wzorzec</button>
+      <button id="ocrDeleteTemplate" type="button">Usuń wzorzec</button>
+    </div>
+    <p class="muted">Przed użyciem wzorca ustaw zdjęcie podobnie jak we wzorcu. Sprawdź ramki i odczytane wartości.</p>
   </div>
   <div id="ocrViewport" class="ocr-viewport">
     <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury" draggable="false"><div id="ocrBoxes"></div></div>
