@@ -182,3 +182,20 @@ test('invoice templates align using stable OCR labels and preserve legacy templa
     assert.deepEqual(fitInvoiceTemplate({regions:template.regions},[]),{regions:template.regions,matches:0});
     assert.equal(invoiceAnchors([...source,source[0]]).some(anchor => anchor.key === 'issue'),false);
 });
+
+
+test('template recommendation requires matching seller or multiple unique anchors', () => {
+    const { sellerTaxId, suggestInvoiceTemplate, invoiceAnchors } = require('../app/src/main/assets/model');
+    const text = 'Sprzedawca\nNIP: 123-456-78-90\nNabywca\nNIP: 1112223334';
+    assert.equal(sellerTaxId(text), '1234567890');
+    const lines = [
+        {text:'Data wystawienia',x:.1,y:.1,w:.2,h:.05},
+        {text:'Sprzedawca',x:.1,y:.4,w:.2,h:.05},
+        {text:'Do zapłaty',x:.1,y:.8,w:.2,h:.05}
+    ];
+    const template = {name:'Stacja',sellerTaxId:'1234567890',anchors:invoiceAnchors(lines),regions:{number:{x:.4,y:.1,w:.2,h:.05}}};
+    assert.deepEqual(suggestInvoiceTemplate([template],lines,text),{name:'Stacja',matches:3,strong:true});
+    assert.equal(suggestInvoiceTemplate([template],lines,text.replace('123-456-78-90','987-654-32-10')),null);
+    assert.equal(suggestInvoiceTemplate([template,{...template,name:'Druga'}],lines,text).strong,false);
+    assert.equal(suggestInvoiceTemplate([{name:'Stary',regions:template.regions}],lines,text),null);
+});

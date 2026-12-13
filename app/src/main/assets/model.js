@@ -135,6 +135,31 @@ function fitInvoiceTemplate(template, current) {
     return { regions, matches: pairs.length };
 }
 
+function sellerTaxId(text) {
+    const seller = text.search(/\bsprzedawca\b/i);
+    if (seller < 0) return '';
+    const section = text.slice(seller + 10).split(/\bnabywca\b/i)[0].slice(0, 500);
+    const match = section.match(/\bNIP\s*[:.]?\s*((?:\d[\s-]*){10})(?!\d)/i);
+    return match ? match[1].replace(/\D/g, '') : '';
+}
+
+function suggestInvoiceTemplate(templates, lines, text) {
+    const current = invoiceAnchors(lines), taxId = sellerTaxId(text);
+    const scores = templates.map(template => {
+        const saved = Array.isArray(template.anchors) ? template.anchors : [];
+        const fit = fitInvoiceTemplate(template, current);
+        const common = fit.matches;
+        const idMatch = !!(taxId && template.sellerTaxId && taxId === template.sellerTaxId);
+        const idConflict = !!(taxId && template.sellerTaxId && taxId !== template.sellerTaxId);
+        return { template, matches: common, idMatch, score: idConflict ? -1 : common + (idMatch ? 10 : 0), saved: saved.length };
+    }).filter(item => item.score > 0).sort((a, b) => b.score - a.score);
+    if (!scores.length) return null;
+    const best = scores[0], tied = scores.length > 1 && scores[1].score === best.score;
+    const strong = !tied && (best.idMatch && best.matches >= 2 ||
+        !taxId && !best.template.sellerTaxId && best.matches >= 3 && best.matches === best.saved);
+    return { name: best.template.name, matches: best.matches, strong };
+}
+
 function categoryKey(name) {
     return (name || '').trim().normalize('NFC').toLocaleLowerCase('pl');
 }
@@ -239,4 +264,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters, invoiceAnchors, fitInvoiceTemplate };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters, invoiceAnchors, fitInvoiceTemplate, sellerTaxId, suggestInvoiceTemplate };

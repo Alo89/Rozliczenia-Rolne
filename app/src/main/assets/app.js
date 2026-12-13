@@ -443,6 +443,27 @@ window.photoResult = (id, text, message, rawLines, image) => {
     renderOcrBoxes();
     ocrStatus('Wybierz pole i zaznacz jego wartość na zdjęciu.');
     $('ocrPreview').showModal();
+    const suggestion = suggestInvoiceTemplate(ocrTemplates(), pendingOcr.lines, text);
+    if (suggestion) {
+        $('ocrTemplate').value = suggestion.name;
+        if (suggestion.strong) {
+            const previewImage = $('ocrPreviewImage');
+            const attemptRead = () => {
+                if (!pendingOcr || !$('ocrPreview').open || $('ocrTemplate').value !== suggestion.name) return;
+                $('ocrUseTemplate').click();
+                if (Object.keys(pendingOcr.regions).length) {
+                    $('ocrReadTemplate').click();
+                    ocrStatus('Wzorzec „' + suggestion.name + '” dopasowano automatycznie. Sprawdź ramki i dane.');
+                }
+            };
+            if (previewImage.complete && previewImage.naturalWidth) attemptRead();
+            else previewImage.addEventListener('load', attemptRead, { once: true });
+        } else {
+            ocrStatus('Najbardziej pasuje wzorzec „' + suggestion.name + '”. Zastosuj go i sprawdź ramki.');
+        }
+    } else if (ocrTemplates().length) {
+        ocrStatus('Nie znaleziono pasującego wzorca. Wybierz wzorzec ręcznie i dopasuj ramki.');
+    }
 };
 
 function ocrPoint(event) {
@@ -519,7 +540,8 @@ $('ocrSaveTemplate').addEventListener('click', () => {
         ocrStatus('Wzorzec o tej nazwie już istnieje.');
         return;
     }
-    const template = { name: trimmed, regions: JSON.parse(JSON.stringify(pendingOcr.regions)), anchors: invoiceAnchors(pendingOcr.lines) };
+    const template = { name: trimmed, regions: JSON.parse(JSON.stringify(pendingOcr.regions)),
+        anchors: invoiceAnchors(pendingOcr.lines), sellerTaxId: sellerTaxId(pendingOcr.text) };
     if (changeSettings({ ocrTemplates: [...ocrTemplates(), template] })) {
         renderOcrTemplates(trimmed);
         ocrStatus('Wzorzec zapisany. Przy kolejnym zdjęciu wybierz go i zastosuj.');
