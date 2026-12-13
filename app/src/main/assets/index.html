@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; img-src data:; style-src 'self' file:">
 <title>Rozliczenia Rolne</title>
 <link rel="stylesheet" href="style.css">
 <script src="model.js" defer></script>
@@ -135,6 +135,13 @@
     <p id="editorError" role="alert" hidden></p>
     <div class="heading"><button type="button" id="deleteEntry" class="danger" hidden>Usuń pozycję</button><button id="saveEntry" type="submit" class="primary">Zapisz</button></div>
   </form>
+</dialog>
+<dialog id="ocrPreview" aria-labelledby="ocrPreviewTitle">
+  <div class="heading"><h2 id="ocrPreviewTitle">Sprawdź dane faktury</h2></div>
+  <p class="muted">Kolory wskazują znalezione fragmenty. Sprawdź i popraw proponowane dane.</p>
+  <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury"><div id="ocrBoxes"></div></div>
+  <div id="ocrSuggestions" class="stack"></div>
+  <div class="heading"><button id="ocrCancel" type="button">Anuluj zdjęcie</button><button id="ocrApply" class="primary" type="button">Zastosuj dane</button></div>
 </dialog>
 <dialog id="categoryRename" aria-labelledby="categoryRenameTitle">
   <form id="categoryRenameForm">

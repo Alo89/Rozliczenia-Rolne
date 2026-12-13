@@ -143,3 +143,11 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 #ocrDetails { margin: 8px 0; }
 #ocrDetails summary { cursor: pointer; font-weight: 650; }
 #ocrText { max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--surface); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
+
+#ocrPreview { width: min(96vw, 600px); }
+.ocr-image { position: relative; margin: 12px 0; line-height: 0; }
+.ocr-image img { display: block; width: 100%; height: auto; }
+#ocrBoxes { position: absolute; inset: 0; pointer-events: none; }
+.ocr-box { position: absolute; border: 2px solid var(--box-color); background: color-mix(in srgb, var(--box-color) 20%, transparent); }
+.ocr-suggestion { border-left: 5px solid var(--box-color); padding-left: 8px; }
+#ocrPreview .heading:last-child { margin: 12px 0 0; }

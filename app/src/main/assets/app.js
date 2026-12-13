@@ -322,7 +322,7 @@ function requestPhoto(camera) {
     Native.pickPhoto(camera);
 }
 
-window.photoResult = (id, text, message) => {
+function applyPhotoResult(id, text, message) {
     reading = false;
     if (!editor.open) {
         Native.discardPhoto();
@@ -351,6 +351,87 @@ window.photoResult = (id, text, message) => {
     $('ocrStatus').hidden = !$('ocrStatus').textContent;
     renderPhoto();
 };
+
+const ocrFields = [
+    { key: 'number', label: 'Numer faktury', color: '#e32b39', pattern: /faktura|numer|\bnr\b/i },
+    { key: 'date', label: 'Data wystawienia', color: '#125fe0', pattern: /wystaw/i },
+    { key: 'purchaseDate', label: 'Data zakupu', color: '#8a32c7', pattern: /sprzedaży|zakupu/i },
+    { key: 'due', label: 'Termin płatności', color: '#d97400', pattern: /termin.*(?:płatności|zapłaty)/i },
+    { key: 'gross', label: 'Brutto', color: '#058544', pattern: /brutto|do zapłaty/i },
+    { key: 'net', label: 'Netto', color: '#007b83', pattern: /netto/i },
+    { key: 'tax', label: 'VAT', color: '#be0086', pattern: /kwota VAT|razem VAT/i },
+    { key: 'party', label: 'Kontrahent', color: '#795548', pattern: /sprzedawca|nabywca/i }
+];
+let pendingOcr = null;
+
+window.photoResult = (id, text, message, rawLines, image) => {
+    if (!id || !rawLines || !image || !editor.open) {
+        applyPhotoResult(id, text, message);
+        return;
+    }
+    let lines;
+    try { lines = JSON.parse(rawLines); } catch { applyPhotoResult(id, text, message); return; }
+    reading = false;
+    renderPhoto();
+    const parsed = readInvoice(text);
+    const party = field('kind').value === 'income' ? parsed.buyer : parsed.seller;
+    pendingOcr = { id, text, message, values: { ...parsed, party } };
+    $('ocrPreviewImage').src = 'data:image/jpeg;base64,' + image;
+    $('ocrBoxes').replaceChildren();
+    $('ocrSuggestions').replaceChildren();
+    for (const spec of ocrFields) {
+        const value = pendingOcr.values[spec.key];
+        if (value == null || value === '') continue;
+        const matchingLine = lines.find(line => spec.pattern.test(line.text));
+        if (matchingLine && [matchingLine.x, matchingLine.y, matchingLine.w, matchingLine.h].every(Number.isFinite)) {
+            const box = element('div', '', 'ocr-box');
+            box.style.setProperty('--box-color', spec.color);
+            for (const [css, key] of [['left','x'], ['top','y'], ['width','w'], ['height','h']]) {
+                box.style[css] = Math.max(0, Math.min(1, matchingLine[key])) * 100 + '%';
+            }
+            $('ocrBoxes').append(box);
+        }
+        const label = element('label', spec.label, 'ocr-suggestion');
+        label.style.setProperty('--box-color', spec.color);
+        const input = document.createElement('input');
+        input.value = ['net','tax','gross'].includes(spec.key) ? decimal(value) : value;
+        input.dataset.ocrKey = spec.key;
+        label.append(input);
+        $('ocrSuggestions').append(label);
+    }
+    if (!$('ocrSuggestions').childElementCount) {
+        $('ocrSuggestions').append(element('p', 'Nie rozpoznano pól. Uzupełnij dane w formularzu.', 'muted'));
+    }
+    $('ocrPreview').showModal();
+};
+
+$('ocrCancel').addEventListener('click', () => {
+    pendingOcr = null;
+    Native.discardPhoto();
+    $('ocrPreview').close();
+});
+$('ocrPreview').addEventListener('cancel', event => {
+    event.preventDefault();
+    $('ocrCancel').click();
+});
+$('ocrApply').addEventListener('click', () => {
+    if (!pendingOcr) return;
+    photo = pendingOcr.id;
+    $('ocrText').textContent = pendingOcr.text;
+    $('ocrDetails').hidden = !pendingOcr.text.trim();
+    for (const input of $('ocrSuggestions').querySelectorAll('input')) {
+        const target = field(input.dataset.ocrKey);
+        if (!target) continue;
+        if (!target.value || (input.dataset.ocrKey === 'date' && !editing && target.value === localDate())) {
+            target.value = input.value.trim();
+        }
+    }
+    $('ocrStatus').textContent = 'Sprawdź dane faktury przed zapisem.';
+    $('ocrStatus').hidden = false;
+    pendingOcr = null;
+    $('ocrPreview').close();
+    renderPhoto();
+});
 
 function applyParty() {
     const candidate = field('kind').value === 'income' ? recognized.buyer : recognized.seller;

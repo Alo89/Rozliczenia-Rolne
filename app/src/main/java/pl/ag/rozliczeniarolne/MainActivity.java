@@ -2,6 +2,12 @@ package pl.ag.rozliczeniarolne;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.graphics.Rect;
+import android.util.Base64;
+import java.io.ByteArrayOutputStream;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -253,7 +259,7 @@ public final class MainActivity extends Activity {
                 }
                 if (recognizer == null) recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
                 recognizer.process(image)
-                        .addOnSuccessListener(text -> finishPhoto(id, text.getText(), ""))
+                        .addOnSuccessListener(text -> finishPhotoWithBoxes(id, image, text))
                         .addOnFailureListener(e -> finishPhoto(id, "", "Zdjęcie dodano. Uzupełnij dane ręcznie."));
             });
         } catch (Exception e) {
@@ -261,6 +267,50 @@ public final class MainActivity extends Activity {
             photoResult("", "", "Nie udało się odczytać zdjęcia. Wybierz inny plik (maks. 40 MB).");
         } finally {
             if (camera != null) camera.delete();
+        }
+    }
+
+    private void finishPhotoWithBoxes(String id, InputImage image, com.google.mlkit.vision.text.Text text) {
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = Math.max(1, Math.max(image.getWidth(), image.getHeight()) / 1400);
+            Bitmap bitmap = BitmapFactory.decodeFile(photoFile(id).getPath(), options);
+            if (bitmap == null) throw new IOException("Nie udało się otworzyć zdjęcia");
+            if (image.getRotationDegrees() != 0) {
+                Matrix matrix = new Matrix();
+                matrix.postRotate(image.getRotationDegrees());
+                Bitmap rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+                if (rotated != bitmap) bitmap.recycle();
+                bitmap = rotated;
+            }
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, output);
+            bitmap.recycle();
+            int width = image.getWidth(), height = image.getHeight();
+            if (image.getRotationDegrees() == 90 || image.getRotationDegrees() == 270) {
+                int swap = width; width = height; height = swap;
+            }
+            JSONArray lines = new JSONArray();
+            for (com.google.mlkit.vision.text.Text.TextBlock block : text.getTextBlocks()) {
+                for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) {
+                    Rect box = line.getBoundingBox();
+                    if (box == null) continue;
+                    JSONObject item = new JSONObject();
+                    item.put("text", line.getText());
+                    item.put("x", (double) box.left / width);
+                    item.put("y", (double) box.top / height);
+                    item.put("w", (double) box.width() / width);
+                    item.put("h", (double) box.height() / height);
+                    lines.put(item);
+                }
+            }
+            if (isDestroyed() || isFinishing()) { deletePhoto(id); return; }
+            discardDraft("");
+            draftPhoto = id;
+            callWeb("photoResult", id, text.getText(), "", lines.toString(),
+                    Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP));
+        } catch (Exception e) {
+            finishPhoto(id, text.getText(), "Nie udało się przygotować podglądu. Sprawdź odczytane dane.");
         }
     }
 
