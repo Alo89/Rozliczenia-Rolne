@@ -12,7 +12,6 @@ let reading = false;
 let recognized = {};
 let selected = new Set();
 let categories = new Map();
-const reportFilter = { id: 'reportCategoryFilters', excluded: 'excludeReport', selected: null };
 const summaryFilter = { id: 'summaryCategoryFilters', excluded: 'excludeSummary', selected: null };
 
 function element(tag, value, classes = '') {
@@ -78,7 +77,6 @@ function renderEntries() {
     if (categories.has(previous)) $('groupFilter').value = previous;
     renderRegister();
     renderSummary();
-    renderCategoryFilters(reportFilter, renderReport);
     renderCategoryFilters(summaryFilter, renderSummary);
     renderReport();
 }
@@ -181,9 +179,6 @@ function renderSummary() {
 function categoryChoices(filter) {
     const choices = new Map(sortedCategories().filter(category => !category[filter.excluded])
         .map(category => [categoryKey(category.name), category.name]));
-    if (filter === reportFilter && !categories.has(settings.reportFuelCategory)) {
-        choices.set(settings.reportFuelCategory, settings.reportFuelName);
-    }
     choices.set('', 'Bez kategorii');
     return choices;
 }
@@ -230,7 +225,7 @@ function setupCategoryFilters(filter, title, render) {
 }
 
 function reportEntries() {
-    return invoicesForReport(forPeriod('reportPeriod', reportDate), categories, reportFilter.selected);
+    return invoicesForReport(forPeriod('reportPeriod', reportDate), categories);
 }
 
 function reportButtons(list) {
@@ -800,7 +795,6 @@ $('export').addEventListener('click', () => {
 setupPeriod('summaryPeriod', 'year', renderSummary);
 setupPeriod('reportPeriod', 'all', renderReport);
 setupFuelPeriods();
-setupCategoryFilters(reportFilter, 'Kategorie raportu', renderReport);
 setupCategoryFilters(summaryFilter, 'Kategorie podsumowania', renderSummary);
 $('search').addEventListener('input', renderRegister);
 $('groupFilter').addEventListener('change', renderRegister);

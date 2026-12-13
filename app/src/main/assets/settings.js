@@ -130,9 +130,7 @@ $('categoryRenameForm').addEventListener('submit', event => {
         return;
     }
     settings = updated;
-    for (const filter of [reportFilter, summaryFilter]) {
-        if (filter.selected?.delete(renamingCategory)) filter.selected.add(newKey);
-    }
+    if (summaryFilter.selected?.delete(renamingCategory)) summaryFilter.selected.add(newKey);
     const filterWasActive = $('groupFilter').value === renamingCategory;
     $('categoryRename').close();
     refresh();
@@ -258,6 +256,5 @@ renderTiles('paletteTiles', palettes, 'palette');
 markTiles();
 window.updateSystemTheme = applyAppearance;
 applyAppearance();
-reportFilter.selected = new Set([settings.reportFuelCategory]);
 renderReportColumns();
 refresh();
