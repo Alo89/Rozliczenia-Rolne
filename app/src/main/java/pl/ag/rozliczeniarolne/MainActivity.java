@@ -102,7 +102,10 @@ public final class MainActivity extends Activity {
                 LocalDate.parse(entry.getString("date"));
                 String purchaseDate = entry.optString("purchaseDate");
                 if (!purchaseDate.isEmpty()) LocalDate.parse(purchaseDate);
-                if (entry.getLong("gross") <= 0) return error("Podaj dodatnią kwotę brutto.");
+                boolean invoice = "invoice".equals(entry.optString("type"));
+                if (entry.isNull("gross")) {
+                    if (invoice) return error("Podaj dodatnią kwotę brutto faktury.");
+                } else if (entry.getLong("gross") <= 0) return error("Podaj dodatnią kwotę brutto.");
                 String oldPhoto = store.photoFor(id);
                 String photo = entry.optString("photo");
                 if (!photo.isEmpty() && !photo.equals(oldPhoto) && !photo.equals(draftPhoto)) {

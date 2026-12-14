@@ -182,3 +182,9 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 #ocrPreview .ocr-suggestion input { margin: 0; flex: 1; width: 0; }
 .ocr-box.active { border-width: 3px; z-index: 1; }
 .ocr-handle { position: absolute; width: 24px; height: 24px; border: 2px solid #fff; background: var(--box-color); border-radius: 50%; right: -12px; bottom: -12px; }
+
+.register-add { margin-bottom: 12px; }
+.register-add button { flex: 1; }
+#registerPeriod [aria-pressed=true] { background: var(--selected); color: var(--selected-text); font-weight: 700; }
+.duplicate-warning { color: var(--expense) !important; font-weight: 700; }
+#duplicateWarning { margin: 6px 0; font-size: .85rem; }

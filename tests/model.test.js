@@ -241,3 +241,27 @@ test('spatial invoice extraction links values to labels and fuel table positions
     assert.equal(spatialInvoiceFields(ambiguous).purchaseDate,undefined);
     assert.equal(spatialInvoiceFields(lines.filter(item => item.text !== '20,500 l')).quantity,undefined);
 });
+
+test('register periods use rolling months and calendar year with leap-day clamping', () => {
+    const { registerPeriod } = require('../app/src/main/assets/model');
+    const now = new Date(2024, 2, 31);
+    assert.deepEqual(registerPeriod('month', now), { from: '2024-02-29', to: '2024-03-31' });
+    assert.deepEqual(registerPeriod('quarter', now), { from: '2023-12-31', to: '2024-03-31' });
+    assert.deepEqual(registerPeriod('year', now), { from: '2024-01-01', to: '2024-03-31' });
+    assert.deepEqual(registerPeriod('all', now), { from: '', to: '' });
+});
+
+test('duplicate warnings compare invoice numbers without changing entries', () => {
+    const { duplicateInvoices } = require('../app/src/main/assets/model');
+    const entries = [{ id:'1', type:'invoice', number:'FV / 1' }, { id:'2', type:'invoice', number:'fv/1' },
+        { id:'3', type:'other', number:'FV/1' }, { id:'4', type:'invoice', number:'' }];
+    assert.deepEqual(duplicateInvoices(entries, ' fv/1 ', '1').map(e => e.id), ['2']);
+    assert.deepEqual(duplicateInvoices(entries, ''), []);
+});
+
+test('notes without an amount do not create groups or affect totals', () => {
+    const total = summarize([{kind:'income', gross:null, group:'Notatki'}, {kind:'expense', group:'Inne'},
+        {kind:'income', gross:250, group:'Sprzedaż'}]);
+    assert.equal(total.balance, 250);
+    assert.deepEqual([...total.groups.keys()], ['Sprzedaż']);
+});

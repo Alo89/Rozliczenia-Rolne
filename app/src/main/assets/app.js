@@ -13,6 +13,7 @@ let recognized = {};
 let selected = new Set();
 let categories = new Map();
 const summaryFilter = { id: 'summaryCategoryFilters', excluded: 'excludeSummary', selected: null };
+const registerFilter = { id: 'registerCategoryFilters', selected: null };
 
 function element(tag, value, classes = '') {
     const node = document.createElement(tag);
@@ -41,15 +42,15 @@ function renderRegister() {
     const list = $('entryList');
     list.replaceChildren();
     const search = $('search').value.trim().toLocaleLowerCase('pl');
-    const group = $('groupFilter').value;
-    for (const entry of entries) {
-        if (group && categoryKey(entry.group) !== group) continue;
+    for (const entry of forPeriod('registerPeriod')) {
+        if (registerFilter.selected !== null && !registerFilter.selected.has(categoryKey(entry.group))) continue;
         if (![entry.party, entry.number, entry.note].some(value => value.toLocaleLowerCase('pl').includes(search))) continue;
         const button = element('button', '', 'card entry');
         const details = element('div', '');
         details.append(element('strong', entry.party || entry.note || entry.number || 'Pozycja'),
             element('small', [entry.party && entry.number, description(entry)].filter(Boolean).join(' · ')));
-        const amount = formatter.format((entry.kind === 'income' ? 1 : -1) * entry.gross / 100);
+        if (entry.type === 'invoice' && duplicateInvoices(entries, entry.number, entry.id).length) details.append(element('small', 'Możliwy duplikat faktury', 'duplicate-warning'));
+        const amount = Number.isSafeInteger(entry.gross) ? formatter.format((entry.kind === 'income' ? 1 : -1) * entry.gross / 100) : 'Notatka';
         button.append(details, element('span', amount, 'amount ' + entry.kind));
         button.addEventListener('click', () => openEditor(entry));
         list.append(button);
@@ -70,11 +71,7 @@ function refresh() {
 
 function renderEntries() {
     categories = categoryCatalog(entries, settings.categories);
-    const sorted = sortedCategories();
-    const previous = $('groupFilter').value;
-    $('groupFilter').replaceChildren(new Option('Wszystkie kategorie', ''), ...sorted.map(category =>
-        new Option(category.name, categoryKey(category.name))));
-    if (categories.has(previous)) $('groupFilter').value = previous;
+    renderCategoryFilters(registerFilter, renderRegister);
     renderRegister();
     renderSummary();
     renderCategoryFilters(summaryFilter, renderSummary);
@@ -204,6 +201,7 @@ function renderCategoryFilters(filter, render) {
             filter.selected ??= new Set(choices.keys());
             if (control.checked) filter.selected.add(key);
             else filter.selected.delete(key);
+            if ([...choices.keys()].every(choice => filter.selected.has(choice))) filter.selected = null;
             updateLabels();
             render();
         });
@@ -262,8 +260,17 @@ function toggleInvoice() {
     $('invoiceFields').hidden = !active;
     $('taxFields').hidden = !active;
     field('number').required = active;
+    field('gross').required = active;
+    updateDuplicateWarning();
     field('due').disabled = !active;
     renderPhoto();
+}
+
+function updateDuplicateWarning() {
+    const matches = field('type').value === 'invoice' ? duplicateInvoices(entries, field('number').value, editing?.id) : [];
+    const warning = $('duplicateWarning');
+    warning.hidden = !matches.length;
+    warning.textContent = matches.length ? 'Możliwy duplikat: istnieje już faktura o tym numerze (' + matches.length + '). Możesz mimo to zapisać.' : '';
 }
 
 function renderPhoto() {
@@ -339,6 +346,7 @@ function applyPhotoResult(id, text, message) {
         applyParty();
         if (!hadParty && field('party').value) filled++;
     }
+    updateDuplicateWarning();
     $('ocrStatus').textContent = message || (id ? (filled
         ? 'Uzupełniono pól: ' + filled + '. Sprawdź dane przed zapisem.'
         : text.trim() ? 'Odczytano tekst, ale nie rozpoznano pól faktury. Otwórz odczytany tekst i uzupełnij dane.'
@@ -910,6 +918,7 @@ $('ocrApply').addEventListener('click', () => {
         if (!target || !input.value.trim()) continue;
         if (pendingOcr.edited.has(input.dataset.ocrKey) || !target.value || (input.dataset.ocrKey === 'date' && !editing && target.value === localDate())) target.value = input.value.trim();
     }
+    updateDuplicateWarning();
     $('ocrStatus').textContent = 'Sprawdź dane faktury przed zapisem.';
     $('ocrStatus').hidden = false;
     pendingOcr = null;
@@ -950,7 +959,7 @@ form.addEventListener('submit', event => {
         showEditorError('Podaj ilość w litrach z dokładnością do trzech miejsc po przecinku.');
         return;
     }
-    if (!gross || invoice && (!value('number') || (value('net') && net === null) || (value('tax') && tax === null))) {
+    if ((invoice || value('gross')) && (!gross || gross < 0) || invoice && (!value('number') || (value('net') && net === null) || (value('tax') && tax === null))) {
         showEditorError('Sprawdź dane i kwoty. Kwota brutto musi być większa od zera.');
         return;
     }
@@ -1021,12 +1030,26 @@ $('export').addEventListener('click', () => {
     }
 });
 
+const registerPeriodRoot = $('registerPeriod');
+function setRegisterPeriod(period) {
+    const range = registerPeriod(period);
+    for (const key of ['from', 'to']) registerPeriodRoot.querySelector('[data-date=' + key + ']').value = range[key];
+    for (const button of registerPeriodRoot.querySelectorAll('[data-register-period]')) button.setAttribute('aria-pressed', String(button.dataset.registerPeriod === period));
+    renderRegister();
+}
+for (const button of registerPeriodRoot.querySelectorAll('[data-register-period]')) button.addEventListener('click', () => setRegisterPeriod(button.dataset.registerPeriod));
+for (const input of registerPeriodRoot.querySelectorAll('[data-date]')) input.addEventListener('change', () => {
+    for (const button of registerPeriodRoot.querySelectorAll('[data-register-period]')) button.setAttribute('aria-pressed', 'false');
+    renderRegister();
+});
+setupCategoryFilters(registerFilter, 'Kategorie rejestru', renderRegister);
+setRegisterPeriod('month');
 setupPeriod('summaryPeriod', 'year', renderSummary);
 setupPeriod('reportPeriod', 'all', renderReport);
 setupFuelPeriods();
 setupCategoryFilters(summaryFilter, 'Kategorie podsumowania', renderSummary);
 $('search').addEventListener('input', renderRegister);
-$('groupFilter').addEventListener('change', renderRegister);
+field('number').addEventListener('input', updateDuplicateWarning);
 $('add').addEventListener('click', () => openEditor(null));
 $('addInvoice').addEventListener('click', () => openEditor(null, 'invoice'));
 $('closeEditor').addEventListener('click', () => editor.close());

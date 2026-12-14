@@ -25,11 +25,14 @@
 <main>
   <div id="status" role="status" hidden></div>
   <section id="register" aria-labelledby="registerTitle">
-    <div class="heading"><h2 id="registerTitle">Rejestr</h2><button class="primary" id="add">+ Dodaj pozycję</button></div>
-    <div class="actions"><button id="addInvoice">+ Dodaj fakturę</button></div>
-    <div class="filters">
-      <label>Szukaj<input id="search" type="search" placeholder="Kontrahent lub numer faktury"></label>
-      <label>Kategoria<select id="groupFilter" aria-label="Filtr kategorii"><option value="">Wszystkie kategorie</option></select></label>
+    <div class="heading"><h2 id="registerTitle">Rejestr</h2></div>
+    <div class="register-add actions"><button class="primary" id="addInvoice">+ Faktura</button><button id="add">+ Wpis</button></div>
+    <label>Szukaj<input id="search" type="search" placeholder="Kontrahent lub numer faktury"></label>
+    <div id="registerCategoryFilters"></div>
+    <div id="registerPeriod" class="panel period">
+      <div class="period-buttons"><button type="button" data-register-period="month">Miesiąc</button><button type="button" data-register-period="quarter">Kwartał</button><button type="button" data-register-period="year">Od 1 stycznia</button><button type="button" data-register-period="all">Wszystkie</button></div>
+      <div class="pair"><label>Od<input type="date" data-date="from"></label><label>Do<input type="date" data-date="to"></label></div>
+      <p class="period-error" hidden>Data końcowa musi być równa dacie początkowej lub późniejsza.</p>
     </div>
     <div id="entryList" class="stack"></div>
   </section>
@@ -113,6 +116,7 @@
         <label>Numer faktury<input name="number" maxlength="100"></label>
         <label>Ilość (l)<input name="quantity" inputmode="decimal" maxlength="16"></label>
       </div>
+      <p id="duplicateWarning" role="status" class="duplicate-warning" hidden></p>
       <div class="pair">
         <label>Data zakupu<input name="purchaseDate" type="date"></label>
         <label>Termin płatności<input name="due" type="date"></label>
@@ -120,7 +124,7 @@
     </div>
     <div class="pair">
       <label>Data dokumentu<input name="date" type="date" required></label>
-      <label>Kwota brutto (PLN)<input name="gross" inputmode="decimal" maxlength="15" required></label>
+      <label>Kwota brutto (PLN)<input name="gross" inputmode="decimal" maxlength="15"></label>
     </div>
     <div class="pair" id="taxFields" hidden>
       <label>Netto (PLN)<input name="net" inputmode="decimal" maxlength="15"></label>

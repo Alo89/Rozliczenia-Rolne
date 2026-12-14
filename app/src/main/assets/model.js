@@ -26,6 +26,25 @@ function localDate(date = new Date()) {
         .map(number => String(number).padStart(2, '0')).join('-');
 }
 
+function registerPeriod(period, now = new Date()) {
+    if (period === 'all') return { from: '', to: '' };
+    const to = localDate(now);
+    if (period === 'year') return { from: now.getFullYear() + '-01-01', to };
+    const months = period === 'quarter' ? 3 : 1;
+    const start = new Date(now.getFullYear(), now.getMonth() - months, 1);
+    start.setDate(Math.min(now.getDate(), new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()));
+    return { from: localDate(start), to };
+}
+
+function invoiceNumberKey(number) {
+    return (number || '').normalize('NFC').replace(/\s+/g, '').toLocaleLowerCase('pl');
+}
+
+function duplicateInvoices(entries, number, excludeId = '') {
+    const key = invoiceNumberKey(number);
+    return key ? entries.filter(entry => entry.type === 'invoice' && entry.id !== excludeId && invoiceNumberKey(entry.number) === key) : [];
+}
+
 function fuelPeriod(year, season) {
     return season === 'february'
         ? { from: localDate(new Date(year - 1, 7, 1)), to: localDate(new Date(year, 0, 31)) }
@@ -202,7 +221,7 @@ function summarize(entries, categories = new Map()) {
     const totals = { income: 0, expense: 0, balance: 0, groups: new Map() };
     for (const entry of entries) {
         const category = categories.get(categoryKey(entry.group));
-        if (entry.excluded || category?.excludeSummary) continue;
+        if (entry.excluded || category?.excludeSummary || !Number.isSafeInteger(entry.gross)) continue;
         const group = category?.name || entry.group || 'Bez kategorii';
         if (!totals.groups.has(group)) totals.groups.set(group, { income: 0, expense: 0 });
         totals[entry.kind] += entry.gross;
@@ -338,4 +357,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters, invoiceAnchors, fitInvoiceTemplate, sellerTaxId, suggestInvoiceTemplate, spatialInvoiceFields };
+if (typeof module !== 'undefined') module.exports = { registerPeriod, duplicateInvoices, moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters, invoiceAnchors, fitInvoiceTemplate, sellerTaxId, suggestInvoiceTemplate, spatialInvoiceFields };
