@@ -214,3 +214,30 @@ test('invoice report omits entries without an enabled category', () => {
     catalog.get('prywatne').excludeReport = false;
     assert.deepEqual(invoicesForReport(rows,catalog).map(row=>row.id),['a','c']);
 });
+
+test('spatial invoice extraction links values to labels and fuel table positions', () => {
+    const { spatialInvoiceFields } = require('../app/src/main/assets/model');
+    const line = (text,x,y,w=.2,h=.03,words=[])=>({text,x,y,w,h,words});
+    const word = (text,x,y,w=.04,h=.025)=>({text,x,y,w,h});
+    const lines=[
+        line('Data sprzedaży',.1,.1),
+        line('31.07.2026',.32,.1),
+        line('Numer faktury',.1,.18),
+        line('FV/123/2026',.32,.18),
+        line('Ilość',.65,.3,.08,.03,[word('Ilość',.65,.3)]),
+        line('Olej napędowy',.1,.4,.3,.03,[word('Olej',.1,.4)]),
+        line('12,345 l',.64,.4,.12,.03,[word('12,345',.64,.4,.06),word('l',.75,.4)]),
+        line('Olej napędowy',.1,.5,.3,.03,[word('Olej',.1,.5)]),
+        line('20,500 l',.64,.5,.12,.03,[word('20,500',.64,.5,.06),word('l',.75,.5)]),
+        line('Do zapłaty 123,00',.1,.8,.4,.03)
+    ];
+    const result = spatialInvoiceFields(lines);
+    assert.equal(result.purchaseDate.value,'2026-07-31');
+    assert.equal(result.number.value,'FV/123/2026');
+    assert.equal(result.gross.value,12300);
+    assert.equal(result.quantity.value,'32,845');
+    assert.equal(result.purchaseDate.box.x,.32);
+    const ambiguous = [...lines,line('05.07.2026',.32,.1)];
+    assert.equal(spatialInvoiceFields(ambiguous).purchaseDate,undefined);
+    assert.equal(spatialInvoiceFields(lines.filter(item => item.text !== '20,500 l')).quantity,undefined);
+});

@@ -149,6 +149,7 @@
       <button id="ocrRotateRight" type="button" aria-label="Obróć w prawo">↷ 1°</button>
       <button id="ocrMove" type="button" aria-pressed="false">Przesuwaj zdjęcie</button>
       <button id="ocrMoveTemplate" type="button" aria-pressed="false">Dopasuj ramki gestem</button>
+      <button id="ocrCorners" type="button" aria-pressed="false">Wyprostuj fakturę</button>
     </div>
   </div>
   <div class="ocr-template">
@@ -170,7 +171,7 @@
     </div>
   </div>
   <div id="ocrViewport" class="ocr-viewport">
-    <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury" draggable="false"><div id="ocrBoxes"></div></div>
+    <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury" draggable="false"><div id="ocrBoxes"></div><div id="ocrCornerMarks"></div></div>
   </div>
   <p id="ocrRegionStatus" role="status" class="muted"></p>
   <div id="ocrSuggestions" class="stack"></div>

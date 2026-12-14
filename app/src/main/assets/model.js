@@ -212,6 +212,80 @@ function summarize(entries, categories = new Map()) {
     return totals;
 }
 
+function spatialInvoiceFields(lines, kind = 'expense') {
+    const usable = lines.filter(line => typeof line.text === 'string' &&
+        [line.x, line.y, line.w, line.h].every(Number.isFinite));
+    const proposals = {};
+    const specifications = [
+        ['number', /(?:faktura(?:\s+VAT)?\s*(?:nr|numer)|numer\s+faktury)/i, /[A-Za-z0-9][A-Za-z0-9./-]*\d[A-Za-z0-9./-]*/],
+        ['date', /(?:data\s+wystawienia|wystawiono)/i, /(?:20\d{2}[.\/-]\d{1,2}[.\/-]\d{1,2}|\d{1,2}[.\/-]\d{1,2}[.\/-]20\d{2})/],
+        ['purchaseDate', /data\s+(?:sprzedaży|sprzedazy|zakupu)/i, /(?:20\d{2}[.\/-]\d{1,2}[.\/-]\d{1,2}|\d{1,2}[.\/-]\d{1,2}[.\/-]20\d{2})/],
+        ['due', /termin\s+(?:płatności|platnosci|zapłaty|zaplaty)/i, /(?:20\d{2}[.\/-]\d{1,2}[.\/-]\d{1,2}|\d{1,2}[.\/-]\d{1,2}[.\/-]20\d{2})/],
+        ['gross', /(?:razem\s+brutto|wartość\s+brutto|wartosc\s+brutto|do\s+zapłaty|do\s+zaplaty)/i, /\d[\d \u00a0]*[,.]\d{2}(?!\d)/],
+        ['net', /(?:razem\s+netto|wartość\s+netto|wartosc\s+netto)/i, /\d[\d \u00a0]*[,.]\d{2}(?!\d)/],
+        ['tax', /(?:kwota\s+VAT|razem\s+VAT)/i, /\d[\d \u00a0]*[,.]\d{2}(?!\d)/],
+        ['party', kind === 'income' ? /\bnabywca\s*:?/i : /\bsprzedawca\s*:?/i, /[^\s].+/]
+    ];
+    for (const [key, label, valuePattern] of specifications) {
+        const labels = usable.filter(line => label.test(line.text));
+        if (labels.length !== 1) continue;
+        const anchor = labels[0], found = anchor.text.match(label);
+        const inline = anchor.text.slice(found.index + found[0].length).replace(/^\s*[:.]?\s*/, '');
+        let value = inline.match(valuePattern)?.[0], source = anchor;
+        if (!value) {
+            const nearby = usable.filter(line => line !== anchor &&
+                ((Math.abs(line.y - anchor.y) < Math.max(anchor.h, line.h) * .7 && line.x >= anchor.x + anchor.w - .01 && line.x - anchor.x - anchor.w < .18)
+                || (line.y > anchor.y && line.y - anchor.y < Math.max(anchor.h * 3, .035) && Math.abs(line.x - anchor.x) < .15)))
+                .filter(line => valuePattern.test(line.text) && !/^(?:NIP|data|termin|nabywca|sprzedawca)\b/i.test(line.text));
+            if (nearby.length !== 1) continue;
+            source = nearby[0]; value = source.text.match(valuePattern)[0];
+        }
+        if (['date','purchaseDate','due'].includes(key)) {
+            const parts = value.split(/[.\/-]/);
+            const ordered = parts[0].length === 4 ? parts : [parts[2],parts[1],parts[0]];
+            const iso = ordered.map(part => part.padStart(2,'0')).join('-');
+            const date = new Date(iso + 'T00:00:00Z');
+            if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0,10) !== iso) continue;
+            value = iso;
+        }
+        if (['gross','net','tax'].includes(key)) {
+            value = moneyToCents(value);
+            if (value === null) continue;
+        }
+        proposals[key] = { value, box: { x:source.x, y:source.y, w:source.w, h:source.h } };
+    }
+
+    // Only propose fuel quantities when the product and quantity column are unambiguous.
+    const headers = usable.flatMap(line => (line.words || []).filter(word => /^(?:ilość|ilosc)$/i.test(word.text)));
+    const fuel = usable.filter(line => /olej\s+napędowy|olej\s+napedowy/i.test(line.text));
+    if (headers.length === 1 && fuel.length) {
+        const header = headers[0], quantities = [];
+        for (const line of fuel) {
+            const words = usable.flatMap(item => item.words || []).filter(word =>
+                Math.abs((word.y + word.h/2) - (line.y + line.h/2)) < Math.max(line.h, word.h) * .7 &&
+                Math.abs((word.x + word.w/2) - (header.x + header.w/2)) < .06 &&
+                /^\d+(?:[,.]\d{1,3})?$/.test(word.text));
+            const units = usable.flatMap(item => item.words || []).filter(word =>
+                Math.abs((word.y + word.h/2) - (line.y + line.h/2)) < Math.max(line.h, word.h) * .7 &&
+                /^(?:l|litr|litry|litrów|litrow)$/i.test(word.text));
+            if (words.length !== 1 || units.length !== 1) { quantities.length = 0; break; }
+            const amount = litersToMilliliters(words[0].text);
+            if (amount === null) { quantities.length = 0; break; }
+            quantities.push({ amount, word: words[0] });
+        }
+        if (quantities.length === fuel.length && quantities.length > 0) {
+            const total = quantities.reduce((sum, item) => sum + item.amount, 0);
+            const left = Math.min(...quantities.map(item => item.word.x));
+            const top = Math.min(...quantities.map(item => item.word.y));
+            const right = Math.max(...quantities.map(item => item.word.x + item.word.w));
+            const bottom = Math.max(...quantities.map(item => item.word.y + item.word.h));
+            proposals.quantity = { value: formatLiters(total), box:{ x:left, y:top, w:right-left, h:bottom-top } };
+        }
+
+    }
+    return proposals;
+}
+
 function readInvoice(text) {
     const fields = {};
     const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -264,4 +338,4 @@ function readInvoice(text) {
     return fields;
 }
 
-if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters, invoiceAnchors, fitInvoiceTemplate, sellerTaxId, suggestInvoiceTemplate };
+if (typeof module !== 'undefined') module.exports = { moneyToCents, periodEntries, summarize, readInvoice, categoryKey, categoryCatalog, invoicesForReport, categoryRename, fuelPeriod, latestClosedFuelPeriod, reportDate, reportColumnLabels, reportColumnLayout, reportNumericTotals, litersToMilliliters, formatLiters, invoiceAnchors, fitInvoiceTemplate, sellerTaxId, suggestInvoiceTemplate, spatialInvoiceFields };

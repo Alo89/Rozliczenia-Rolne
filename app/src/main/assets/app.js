@@ -366,6 +366,8 @@ const templatePointers = new Map();
 let templateGesture = null;
 let ocrSequence = 0;
 let ocrAngle = 0;
+let ocrCorners = [];
+let ocrDocumentRequest = '';
 let originalOcrImage = null;
 const ocrImageArea = document.querySelector('.ocr-image');
 
@@ -405,10 +407,15 @@ window.photoResult = (id, text, message, rawLines, image) => {
     let lines = [];
     try { lines = JSON.parse(rawLines || '[]'); } catch { lines = []; }
     if (!Array.isArray(lines)) lines = [];
+    const spatial = spatialInvoiceFields(lines, field('kind').value);
     pendingOcr = { id, text, message, lines, regions: {}, requests: {}, edited: new Set() };
     originalOcrImage = new Image();
     originalOcrImage.src = 'data:image/jpeg;base64,' + image;
     $('ocrPreviewImage').src = originalOcrImage.src;
+    ocrCorners = [];
+    ocrDocumentRequest = '';
+    $('ocrCorners').setAttribute('aria-pressed', 'false');
+    $('ocrCornerMarks').replaceChildren();
     ocrAngle = 0;
     $('ocrAngle').textContent = '0°';
     renderOcrTemplates();
@@ -419,10 +426,12 @@ window.photoResult = (id, text, message, rawLines, image) => {
         const label = element('label', spec.label, 'ocr-suggestion');
         label.style.setProperty('--box-color', spec.color);
         const input = document.createElement('input');
-        const proposed = spec.key === 'party' ? party : parsed[spec.key];
+        const proposed = spatial[spec.key]?.value ?? (lines.length ? null : (spec.key === 'party' ? party : parsed[spec.key]));
+        if (spatial[spec.key]) pendingOcr.regions[spec.key] = spatial[spec.key].box;
         const existing = field(spec.key).value;
         const keepExisting = existing && !(spec.key === 'date' && !editing && existing === localDate());
         input.value = keepExisting ? existing : proposed == null ? '' : ['net', 'tax', 'gross'].includes(spec.key) ? decimal(proposed) : proposed;
+        if (keepExisting) pendingOcr.edited.add(spec.key);
         input.dataset.ocrKey = spec.key;
         input.autocomplete = 'off';
         input.addEventListener('input', () => {
@@ -512,6 +521,18 @@ function moveTemplateGesture() {
 }
 
 ocrImageArea.addEventListener('pointerdown', event => {
+    if (pendingOcr && $('ocrCorners').getAttribute('aria-pressed') === 'true') {
+        event.preventDefault();
+        const point = ocrPoint(event);
+        ocrCorners.push(point);
+        const mark = element('span', String(ocrCorners.length), 'ocr-corner');
+        mark.style.left = (point.x * 100) + '%';
+        mark.style.top = (point.y * 100) + '%';
+        $('ocrCornerMarks').append(mark);
+        if (ocrCorners.length === 4) rectifyInvoice();
+        else ocrStatus(['Wskaż prawy górny róg.', 'Wskaż prawy dolny róg.', 'Wskaż lewy dolny róg.'][ocrCorners.length - 1]);
+        return;
+    }
     if (pendingOcr && $('ocrMoveTemplate').getAttribute('aria-pressed') === 'true') {
         if (!Object.keys(pendingOcr.regions).length) { ocrStatus('Najpierw zastosuj wzorzec lub zaznacz pola.'); return; }
         event.preventDefault();
@@ -520,7 +541,7 @@ ocrImageArea.addEventListener('pointerdown', event => {
         snapshotTemplateGesture();
         return;
     }
-    if (!pendingOcr || $('ocrMove').getAttribute('aria-pressed') === 'true' || !event.isPrimary) return;
+    if (!pendingOcr || $('ocrCorners').getAttribute('aria-pressed') === 'true' || $('ocrMove').getAttribute('aria-pressed') === 'true' || !event.isPrimary) return;
     event.preventDefault();
     ocrDrag = { start: ocrPoint(event), key: $('ocrField').value, pointer: event.pointerId };
     ocrImageArea.setPointerCapture(event.pointerId);
@@ -564,6 +585,93 @@ ocrImageArea.addEventListener('pointercancel', event => {
     templatePointers.delete(event.pointerId);
     if (pendingOcr) snapshotTemplateGesture();
 });
+
+$('ocrCorners').addEventListener('click', () => {
+    if (!pendingOcr || Object.keys(pendingOcr.requests).length || ocrDocumentRequest) {
+        ocrStatus('Poczekaj na zakończenie odczytu.');
+        return;
+    }
+    const active = $('ocrCorners').getAttribute('aria-pressed') !== 'true';
+    $('ocrCorners').setAttribute('aria-pressed', String(active));
+    $('ocrMove').setAttribute('aria-pressed', 'false');
+    $('ocrMoveTemplate').setAttribute('aria-pressed', 'false');
+    ocrImageArea.classList.remove('moving');
+    ocrCorners = [];
+    $('ocrCornerMarks').replaceChildren();
+    ocrStatus(active ? 'Wskaż lewy górny róg faktury.' : 'Wybierz pole i zaznacz jego wartość.');
+});
+
+function rectifyInvoice() {
+    const [tl,tr,br,bl] = ocrCorners;
+    const cross = (a,b,c) => (b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+    if ([cross(tl,tr,br),cross(tr,br,bl),cross(br,bl,tl),cross(bl,tl,tr)].some(value => value <= .001)) {
+        ocrCorners = [];
+        $('ocrCornerMarks').replaceChildren();
+        ocrStatus('Rogi są nieprawidłowe. Wskaż kolejno lewy górny, prawy górny, prawy dolny i lewy dolny.');
+        return;
+    }
+    const image = $('ocrPreviewImage');
+    const distance = (a,b) => Math.hypot((a.x-b.x)*image.naturalWidth,(a.y-b.y)*image.naturalHeight);
+    const width = Math.max(100, Math.round(Math.max(distance(tl,tr),distance(bl,br))));
+    const height = Math.max(100, Math.round(Math.max(distance(tl,bl),distance(tr,br))));
+    const canvas = document.createElement('canvas'), context = canvas.getContext('2d');
+    canvas.width = width; canvas.height = height;
+    const source = document.createElement('canvas');
+    source.width = image.naturalWidth; source.height = image.naturalHeight;
+    const sourceContext = source.getContext('2d', { willReadFrequently:true });
+    sourceContext.drawImage(image, 0, 0);
+    const src = sourceContext.getImageData(0, 0, source.width, source.height);
+    const dst = context.createImageData(width, height);
+    const dx1 = tr.x-br.x, dx2 = bl.x-br.x, dx3 = tl.x-tr.x+br.x-bl.x;
+    const dy1 = tr.y-br.y, dy2 = bl.y-br.y, dy3 = tl.y-tr.y+br.y-bl.y;
+    const denominator = dx1*dy2-dx2*dy1;
+    const g = Math.abs(denominator) < 1e-10 ? 0 : (dx3*dy2-dx2*dy3)/denominator;
+    const h = Math.abs(denominator) < 1e-10 ? 0 : (dx1*dy3-dx3*dy1)/denominator;
+    const a=tr.x-tl.x+g*tr.x, b=bl.x-tl.x+h*bl.x;
+    const d=tr.y-tl.y+g*tr.y, e=bl.y-tl.y+h*bl.y;
+    for (let y=0; y<height; y++) for (let x=0; x<width; x++) {
+        const u=x/(width-1), v=y/(height-1), divisor=g*u+h*v+1;
+        const sx=Math.max(0,Math.min(source.width-1,Math.round(((a*u+b*v+tl.x)/divisor)*source.width)));
+        const sy=Math.max(0,Math.min(source.height-1,Math.round(((d*u+e*v+tl.y)/divisor)*source.height)));
+        const from=(sy*source.width+sx)*4, to=(y*width+x)*4;
+        dst.data[to]=src.data[from]; dst.data[to+1]=src.data[from+1]; dst.data[to+2]=src.data[from+2]; dst.data[to+3]=255;
+    }
+    context.putImageData(dst,0,0);
+    const data = canvas.toDataURL('image/jpeg',.92);
+    originalOcrImage = new Image();
+    originalOcrImage.src = data;
+    $('ocrPreviewImage').src = data;
+    $('ocrCorners').setAttribute('aria-pressed', 'false');
+    $('ocrCornerMarks').replaceChildren();
+    ocrCorners = [];
+    ocrAngle = 0; $('ocrAngle').textContent = '0°';
+    pendingOcr.regions = {}; pendingOcr.requests = {}; pendingOcr.lines = [];
+    renderOcrBoxes();
+    ocrDocumentRequest = String(++ocrSequence);
+    ocrStatus('Odczytywanie wyprostowanej faktury…');
+    Native.recognizeDocument(data.split(',')[1], ocrDocumentRequest);
+}
+
+window.ocrDocumentResult = (requestId,text,rawLines,error) => {
+    if (!pendingOcr || requestId !== ocrDocumentRequest) return;
+    ocrDocumentRequest = '';
+    if (error) { ocrStatus(error); return; }
+    let lines; try { lines = JSON.parse(rawLines); } catch { lines = []; }
+    if (!Array.isArray(lines)) lines = [];
+    pendingOcr.text = text; pendingOcr.lines = lines;
+    const spatial = spatialInvoiceFields(lines, field('kind').value);
+    for (const input of $('ocrSuggestions').querySelectorAll('input')) {
+        if (!pendingOcr.edited.has(input.dataset.ocrKey)) input.value = '';
+    }
+    for (const [key, proposal] of Object.entries(spatial)) {
+        if (pendingOcr.edited.has(key)) continue;
+        const input = $('ocrSuggestions').querySelector('[data-ocr-key="' + key + '"]');
+        if (input && !input.value) input.value = ['net','tax','gross'].includes(key) ? decimal(proposal.value) : proposal.value;
+        pendingOcr.regions[key] = proposal.box;
+    }
+    renderOcrBoxes();
+    ocrStatus('Wyprostowano fakturę. Sprawdź propozycje i zaznaczenia.');
+};
 
 function recognizeOcrRegion(key, region) {
     const image = $('ocrPreviewImage');
@@ -725,7 +833,7 @@ $('ocrCancel').addEventListener('click', () => {
 $('ocrPreview').addEventListener('cancel', event => { event.preventDefault(); $('ocrCancel').click(); });
 $('ocrApply').addEventListener('click', () => {
     if (!pendingOcr) return;
-    if (Object.keys(pendingOcr.requests).length) {
+    if (Object.keys(pendingOcr.requests).length || ocrDocumentRequest) {
         ocrStatus('Poczekaj na zakończenie odczytu zaznaczenia.');
         return;
     }

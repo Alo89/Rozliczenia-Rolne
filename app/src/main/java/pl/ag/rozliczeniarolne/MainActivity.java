@@ -168,6 +168,33 @@ public final class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void recognizeDocument(String base64, String requestId) {
+            files.execute(() -> {
+                try {
+                    byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+                    if (bitmap == null) throw new IOException("Nie udało się otworzyć obrazu");
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || isFinishing()) { bitmap.recycle(); return; }
+                        if (recognizer == null) recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                                .addOnSuccessListener(result -> {
+                                    try {
+                                        callWeb("ocrDocumentResult", requestId, result.getText(),
+                                                textLines(result, bitmap.getWidth(), bitmap.getHeight()).toString(), "");
+                                    } catch (Exception e) {
+                                        callWeb("ocrDocumentResult", requestId, "", "[]", "Nie udało się odczytać obrazu.");
+                                    }
+                                })
+                                .addOnFailureListener(error -> callWeb("ocrDocumentResult", requestId, "", "[]", "Nie udało się odczytać obrazu."))
+                                .addOnCompleteListener(result -> bitmap.recycle());
+                    });
+                } catch (Exception e) {
+                    callWeb("ocrDocumentResult", requestId, "", "[]", "Nie udało się otworzyć obrazu.");
+                }
+            });
+        }
+
         @JavascriptInterface public void viewPhoto(String id) {
             runOnUiThread(() -> {
                 try {
@@ -310,20 +337,7 @@ public final class MainActivity extends Activity {
             if (image.getRotationDegrees() == 90 || image.getRotationDegrees() == 270) {
                 int swap = width; width = height; height = swap;
             }
-            JSONArray lines = new JSONArray();
-            for (com.google.mlkit.vision.text.Text.TextBlock block : text.getTextBlocks()) {
-                for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) {
-                    Rect box = line.getBoundingBox();
-                    if (box == null) continue;
-                    JSONObject item = new JSONObject();
-                    item.put("text", line.getText());
-                    item.put("x", (double) box.left / width);
-                    item.put("y", (double) box.top / height);
-                    item.put("w", (double) box.width() / width);
-                    item.put("h", (double) box.height() / height);
-                    lines.put(item);
-                }
-            }
+            JSONArray lines = textLines(text, width, height);
             if (isDestroyed() || isFinishing()) { deletePhoto(id); return; }
             discardDraft("");
             draftPhoto = id;
@@ -332,6 +346,37 @@ public final class MainActivity extends Activity {
         } catch (Exception e) {
             finishPhoto(id, text.getText(), "Nie udało się przygotować podglądu. Sprawdź odczytane dane.");
         }
+    }
+
+    private JSONArray textLines(com.google.mlkit.vision.text.Text text, int width, int height) throws Exception {
+        JSONArray lines = new JSONArray();
+        for (com.google.mlkit.vision.text.Text.TextBlock block : text.getTextBlocks()) {
+            for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) {
+                Rect box = line.getBoundingBox();
+                if (box == null) continue;
+                JSONObject item = new JSONObject();
+                item.put("text", line.getText());
+                item.put("x", (double) box.left / width);
+                item.put("y", (double) box.top / height);
+                item.put("w", (double) box.width() / width);
+                item.put("h", (double) box.height() / height);
+                JSONArray words = new JSONArray();
+                for (com.google.mlkit.vision.text.Text.Element word : line.getElements()) {
+                    Rect wordBox = word.getBoundingBox();
+                    if (wordBox == null) continue;
+                    JSONObject entry = new JSONObject();
+                    entry.put("text", word.getText());
+                    entry.put("x", (double) wordBox.left / width);
+                    entry.put("y", (double) wordBox.top / height);
+                    entry.put("w", (double) wordBox.width() / width);
+                    entry.put("h", (double) wordBox.height() / height);
+                    words.put(entry);
+                }
+                item.put("words", words);
+                lines.put(item);
+            }
+        }
+        return lines;
     }
 
     private void finishPhoto(String id, String text, String message) {
