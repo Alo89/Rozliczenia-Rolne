@@ -362,6 +362,7 @@ const ocrFields = [
 let pendingOcr = null;
 let ocrZoom = 1;
 let ocrDrag = null;
+let selectedOcrField = 'number';
 const templatePointers = new Map();
 let templateGesture = null;
 let ocrSequence = 0;
@@ -386,7 +387,8 @@ function renderOcrBoxes() {
     if (!pendingOcr) return;
     for (const [key, region] of Object.entries(pendingOcr.regions)) {
         const spec = ocrFields.find(item => item.key === key);
-        const box = element('div', '', 'ocr-box');
+        const box = element('div', '', key === selectedOcrField ? 'ocr-box active' : 'ocr-box');
+        if (key === selectedOcrField) box.append(element('span', '', 'ocr-handle'));
         box.style.setProperty('--box-color', spec.color);
         for (const [name, value] of Object.entries({left:region.x, top:region.y, width:region.w, height:region.h})) {
             box.style[name] = (value * 100) + '%';
@@ -419,11 +421,15 @@ window.photoResult = (id, text, message, rawLines, image) => {
     ocrAngle = 0;
     $('ocrAngle').textContent = '0°';
     renderOcrTemplates();
-    $('ocrField').replaceChildren();
+    selectedOcrField = 'number';
     $('ocrSuggestions').replaceChildren();
     for (const spec of ocrFields) {
-        $('ocrField').append(new Option(spec.label, spec.key));
-        const label = element('label', spec.label, 'ocr-suggestion');
+        const label = element('div', '', 'ocr-suggestion');
+        const choose = element('button', spec.label);
+        choose.type = 'button';
+        choose.dataset.ocrSelect = spec.key;
+        choose.setAttribute('aria-pressed', String(spec.key === selectedOcrField));
+        choose.addEventListener('click', () => selectOcrField(spec.key));
         label.style.setProperty('--box-color', spec.color);
         const input = document.createElement('input');
         const proposed = spatial[spec.key]?.value ?? (lines.length ? null : (spec.key === 'party' ? party : parsed[spec.key]));
@@ -433,6 +439,8 @@ window.photoResult = (id, text, message, rawLines, image) => {
         input.value = keepExisting ? existing : proposed == null ? '' : ['net', 'tax', 'gross'].includes(spec.key) ? decimal(proposed) : proposed;
         if (keepExisting) pendingOcr.edited.add(spec.key);
         input.dataset.ocrKey = spec.key;
+        input.setAttribute('aria-label', spec.label);
+        input.addEventListener('focus', () => selectOcrField(spec.key));
         input.autocomplete = 'off';
         input.addEventListener('input', () => {
             if (pendingOcr) {
@@ -440,7 +448,7 @@ window.photoResult = (id, text, message, rawLines, image) => {
                 delete pendingOcr.requests[spec.key];
             }
         });
-        label.append(input);
+        label.append(choose, input);
         $('ocrSuggestions').append(label);
     }
     $('ocrMove').setAttribute('aria-pressed', 'false');
@@ -449,8 +457,8 @@ window.photoResult = (id, text, message, rawLines, image) => {
     templateGesture = null;
     ocrImageArea.classList.remove('moving');
     ocrZoomTo(1);
-    renderOcrBoxes();
-    ocrStatus('Wybierz pole i zaznacz jego wartość na zdjęciu.');
+    selectOcrField(selectedOcrField);
+    ocrStatus('Wybierz pole poniżej. Przeciągnij ramkę lub zaznacz nowy obszar.');
     $('ocrPreview').showModal();
     const suggestion = suggestInvoiceTemplate(ocrTemplates(), pendingOcr.lines, text);
     if (suggestion) {
@@ -474,6 +482,16 @@ window.photoResult = (id, text, message, rawLines, image) => {
         ocrStatus('Nie znaleziono pasującego wzorca. Wybierz wzorzec ręcznie i dopasuj ramki.');
     }
 };
+
+function selectOcrField(key) {
+    selectedOcrField = key;
+    for (const button of $('ocrSuggestions').querySelectorAll('[data-ocr-select]')) {
+        const active = button.dataset.ocrSelect === key;
+        button.setAttribute('aria-pressed', String(active));
+        button.closest('.ocr-suggestion').classList.toggle('active', active);
+    }
+    renderOcrBoxes();
+}
 
 function ocrPoint(event) {
     const rect = ocrImageArea.getBoundingClientRect();
@@ -543,7 +561,15 @@ ocrImageArea.addEventListener('pointerdown', event => {
     }
     if (!pendingOcr || $('ocrCorners').getAttribute('aria-pressed') === 'true' || $('ocrMove').getAttribute('aria-pressed') === 'true' || !event.isPrimary) return;
     event.preventDefault();
-    ocrDrag = { start: ocrPoint(event), key: $('ocrField').value, pointer: event.pointerId };
+    const point = ocrPoint(event);
+    const region = pendingOcr.regions[selectedOcrField];
+    const rect = ocrImageArea.getBoundingClientRect();
+    const distance = region ? Math.hypot((point.x-region.x-region.w)*rect.width, (point.y-region.y-region.h)*rect.height) : Infinity;
+    const inside = region && point.x >= region.x && point.x <= region.x+region.w &&
+        point.y >= region.y && point.y <= region.y+region.h;
+    const mode = distance <= 24 ? 'resize' : inside ? 'move' : 'draw';
+    ocrDrag = { start: point, key: selectedOcrField, pointer: event.pointerId, mode, original: region ? { ...region } : null };
+    delete pendingOcr.requests[selectedOcrField];
     ocrImageArea.setPointerCapture(event.pointerId);
 });
 
@@ -556,8 +582,19 @@ ocrImageArea.addEventListener('pointermove', event => {
     }
     if (!ocrDrag || event.pointerId !== ocrDrag.pointer) return;
     const point = ocrPoint(event), start = ocrDrag.start;
-    pendingOcr.regions[ocrDrag.key] = { x:Math.min(start.x, point.x), y:Math.min(start.y, point.y),
-        w:Math.abs(start.x - point.x), h:Math.abs(start.y - point.y) };
+    const dx = point.x - start.x, dy = point.y - start.y;
+    let region;
+    if (ocrDrag.mode === 'move') {
+        const old = ocrDrag.original;
+        region = { ...old, x:Math.max(0, Math.min(1-old.w, old.x+dx)), y:Math.max(0, Math.min(1-old.h, old.y+dy)) };
+    } else if (ocrDrag.mode === 'resize') {
+        const old = ocrDrag.original;
+        region = { ...old, w:Math.max(.005, Math.min(1-old.x, old.w+dx)), h:Math.max(.005, Math.min(1-old.y, old.h+dy)) };
+    } else {
+        region = { x:Math.min(start.x, point.x), y:Math.min(start.y, point.y),
+            w:Math.abs(dx), h:Math.abs(dy) };
+    }
+    pendingOcr.regions[ocrDrag.key] = region;
     renderOcrBoxes();
 });
 
@@ -569,7 +606,10 @@ ocrImageArea.addEventListener('pointerup', event => {
     }
     if (!ocrDrag || !pendingOcr || event.pointerId !== ocrDrag.pointer) return;
     const key = ocrDrag.key;
+    const unchanged = ocrDrag.original && pendingOcr.regions[key] &&
+        JSON.stringify(ocrDrag.original) === JSON.stringify(pendingOcr.regions[key]);
     ocrDrag = null;
+    if (unchanged) return;
     const region = pendingOcr.regions[key];
     if (!region || region.w < .005 || region.h < .005) {
         delete pendingOcr.regions[key];
@@ -581,7 +621,12 @@ ocrImageArea.addEventListener('pointerup', event => {
 
 });
 ocrImageArea.addEventListener('pointercancel', event => {
-    ocrDrag = null;
+    if (ocrDrag && event.pointerId === ocrDrag.pointer && pendingOcr) {
+        if (ocrDrag.original) pendingOcr.regions[ocrDrag.key] = ocrDrag.original;
+        else delete pendingOcr.regions[ocrDrag.key];
+        renderOcrBoxes();
+        ocrDrag = null;
+    }
     templatePointers.delete(event.pointerId);
     if (pendingOcr) snapshotTemplateGesture();
 });

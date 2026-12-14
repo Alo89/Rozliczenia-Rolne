@@ -164,3 +164,21 @@ dialog form > .heading:last-child { margin: 12px 0 0; }
 #ocrCornerMarks { position: absolute; inset: 0; pointer-events: none; }
 .ocr-corner { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #fff; background: #d60031; color: white; text-align: center; line-height: 18px; font-size: 13px; font-weight: bold; }
 #ocrCorners[aria-pressed=true] { background: var(--selected); color: var(--selected-text); font-weight: bold; }
+
+#ocrPreview[open] { display: flex; flex-direction: column; overflow: hidden; gap: 4px; }
+#ocrPreview > .heading { flex: none; margin: 0; }
+#ocrPreview .ocr-toolbar { position: static; flex: none; }
+#ocrPreview .ocr-toolbar .actions { flex-wrap: nowrap; overflow-x: auto; margin: 0; }
+#ocrPreview .ocr-toolbar button { flex: none; }
+#ocrPreview .ocr-template { flex: none; max-height: 25dvh; overflow-y: auto; }
+#ocrPreview .ocr-template summary { cursor: pointer; font-weight: 650; }
+#ocrPreview .ocr-template .actions { margin: 3px 0; }
+#ocrPreview .ocr-viewport { flex: 1 1 40%; height: auto; min-height: 100px; }
+#ocrPreview #ocrRegionStatus { flex: none; margin: 0; max-height: 2.8em; overflow-y: auto; }
+#ocrPreview #ocrSuggestions { flex: 1 1 32%; min-height: 85px; overflow-y: auto; overscroll-behavior: contain; }
+#ocrPreview .ocr-suggestion { border: 1px solid var(--line); border-left: 5px solid var(--box-color); border-radius: 6px; margin: 0; padding: 3px 6px; display: flex; align-items: center; gap: 6px; }
+#ocrPreview .ocr-suggestion.active { outline: 2px solid var(--box-color); outline-offset: -2px; }
+#ocrPreview .ocr-suggestion button { min-width: 120px; max-width: 45%; text-align: left; padding: 4px 6px; font-size: .82rem; border: 0; background: transparent; overflow-wrap: anywhere; }
+#ocrPreview .ocr-suggestion input { margin: 0; flex: 1; width: 0; }
+.ocr-box.active { border-width: 3px; z-index: 1; }
+.ocr-handle { position: absolute; width: 24px; height: 24px; border: 2px solid #fff; background: var(--box-color); border-radius: 50%; right: -12px; bottom: -12px; }

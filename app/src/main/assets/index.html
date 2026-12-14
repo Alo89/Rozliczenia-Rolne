@@ -137,9 +137,7 @@
 </dialog>
 <dialog id="ocrPreview" aria-labelledby="ocrPreviewTitle">
   <div class="heading"><h2 id="ocrPreviewTitle">Odczyt faktury</h2></div>
-  <p>Wybierz pole, powiększ zdjęcie i przeciągnij palcem po wartości. Zaznaczaj wartości osobno dla każdego pola.</p>
   <div class="ocr-toolbar">
-    <label>Pole do odczytu<select id="ocrField"></select></label>
     <div class="actions">
       <button id="ocrZoomOut" type="button" aria-label="Pomniejsz zdjęcie">−</button>
       <span id="ocrZoomLabel">100%</span>
@@ -152,7 +150,7 @@
       <button id="ocrCorners" type="button" aria-pressed="false">Wyprostuj fakturę</button>
     </div>
   </div>
-  <div class="ocr-template">
+  <details class="ocr-template"><summary>Wzorce i dopasowanie</summary>
     <label>Wzorzec faktury<select id="ocrTemplate"><option value="">Bez wzorca</option></select></label>
     <div class="actions">
       <button id="ocrUseTemplate" type="button">Zastosuj wzorzec</button>
@@ -169,7 +167,7 @@
       <button id="ocrShrink" type="button" aria-label="Zmniejsz rozstaw ramek">−</button>
       <button id="ocrGrow" type="button" aria-label="Zwiększ rozstaw ramek">+</button>
     </div>
-  </div>
+  </details>
   <div id="ocrViewport" class="ocr-viewport">
     <div class="ocr-image"><img id="ocrPreviewImage" alt="Zdjęcie faktury" draggable="false"><div id="ocrBoxes"></div><div id="ocrCornerMarks"></div></div>
   </div>
